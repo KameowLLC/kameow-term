@@ -6,11 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-09
+
 ### Changed
 
 - The copyright holder and the package maintainer are now Kameow LLC.
 - There is no Homebrew tap yet; the READMEs say so and explain how to open
   the macOS binary when a browser download is quarantined.
+
+### Fixed
+
+- `go test` passes when run as root, for example in a container.
 
 ## [0.1.0] - 2026-12-09
 
@@ -60,5 +66,6 @@ First release.
 - Release archives come with `SHA256SUMS` and signed build provenance.
 - Go 1.23 or newer is required to build from source.
 
-[Unreleased]: https://github.com/KameowLLC/kameow-term/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/KameowLLC/kameow-term/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/KameowLLC/kameow-term/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/KameowLLC/kameow-term/releases/tag/v0.1.0
