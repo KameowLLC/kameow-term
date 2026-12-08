@@ -95,8 +95,8 @@ If several users run an instance on one machine, give each a different
 [Security](../README.md#security): use Access verification or a hostname per
 user.
 
-### Homebrew services (macOS, Linux)
+### Homebrew services
 
-Will be available with the tap: `brew services start kameow-term`. The
-service runs without arguments, so put your flags in the
+There is no Homebrew tap yet, so `brew services` is not available. Once there
+is one, the service will run without arguments: put your flags in the
 [flags file](usage.md#flags-file) and restart the service after changing it.

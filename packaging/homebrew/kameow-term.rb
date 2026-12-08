@@ -1,12 +1,12 @@
-# Draft Homebrew formula.
-# Replace KameowLLC, the version in `url`, and `sha256` after tagging a release:
+# Draft Homebrew formula; no tap is published yet.
+# After tagging a release, update the version in `url` and `sha256`:
 #   curl -L https://github.com/KameowLLC/kameow-term/archive/refs/tags/v0.1.0.tar.gz | shasum -a 256
-# For your own tap, put this file in Formula/kameow-term.rb of KameowLLC/homebrew-tap.
+# A tap would hold this file as Formula/kameow-term.rb of KameowLLC/homebrew-tap.
 class KameowTerm < Formula
   desc "Mobile-friendly web terminal with customizable key buttons"
   homepage "https://github.com/KameowLLC/kameow-term"
   url "https://github.com/KameowLLC/kameow-term/archive/refs/tags/v0.1.0.tar.gz"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "f34141bdaf3d88d1e766667d880cb098788a86c43095230e1efbac68acee2b94"
   license "MIT"
   head "https://github.com/KameowLLC/kameow-term.git", branch: "main"
 

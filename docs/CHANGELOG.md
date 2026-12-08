@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- There is no Homebrew tap yet; the READMEs say so and explain how to open
+  the macOS binary when a browser download is quarantined.
+
 ## [0.1.0] - 2026-12-09
 
 First release.

@@ -39,4 +39,5 @@ prioritise.
 1. Move the *Unreleased* entries in `docs/CHANGELOG.md` under a new version heading.
 2. Tag the commit: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The release workflow builds the binaries and publishes the GitHub release.
-4. Update `url` and `sha256` in the Homebrew formula.
+4. Update `url` and `sha256` in the Homebrew formula (and in the tap, once
+   there is one).

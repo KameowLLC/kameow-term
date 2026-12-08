@@ -47,6 +47,11 @@ sudo install kameow-term_*/kameow-term /usr/local/bin/
 kameow-term
 ```
 
+The macOS binaries are not signed by Apple. If you downloaded the archive
+with a browser and macOS refuses to open kameow-term, remove the quarantine
+flag: `xattr -d com.apple.quarantine kameow-term_*/kameow-term`. Archives
+downloaded with `curl -LO` are not quarantined.
+
 On Debian, Ubuntu, Fedora or RHEL-like systems you can install the `.deb` or
 `.rpm` from the same page instead. It puts the binary in `/usr/bin` and the
 systemd unit in place, and starts nothing (see
@@ -66,8 +71,8 @@ follow [Deployment](docs/deployment.md).
 go install github.com/KameowLLC/kameow-term/cmd/kameow-term@latest
 ```
 
-A Homebrew formula is kept in [`packaging/homebrew`](packaging/homebrew/kameow-term.rb);
-a tap will be published with the first release.
+There is no Homebrew tap yet. A draft formula is kept in
+[`packaging/homebrew`](packaging/homebrew/kameow-term.rb).
 
 Flags and the button editor are described in [Usage](docs/usage.md).
 
