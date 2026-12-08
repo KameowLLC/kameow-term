@@ -57,8 +57,12 @@ jobs:
         env:
           CGO_ENABLED: "0"
         run: |
-          go build -trimpath -ldflags "-s -w -X main.version=0.0.0" -o dist/kameow-term ./cmd/kameow-term
-          packaging/linux/package.sh 0.0.0 amd64 dist/kameow-term dist
+          # Both architectures, as the release builds them; only amd64 is
+          # installed below.
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=0.0.0" -o "build-$arch/kameow-term" ./cmd/kameow-term
+            packaging/linux/package.sh 0.0.0 "$arch" "build-$arch/kameow-term" dist
+          done
           ls -l dist
       - name: Install and remove the .deb on Ubuntu
         run: |
