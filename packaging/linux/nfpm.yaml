@@ -1,6 +1,5 @@
-# .deb and .rpm packages, built by .github/workflows/release.yml:
-#   VERSION=0.1.0 GOARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p deb -t dist/
-# Run from the repository root, with the Linux binary at build/kameow-term.
+# .deb and .rpm packages, built by packaging/linux/package.sh (run by the
+# release and CI workflows), with the Linux binary at build/kameow-term.
 name: kameow-term
 arch: ${GOARCH}
 platform: linux

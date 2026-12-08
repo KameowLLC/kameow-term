@@ -37,3 +37,43 @@ jobs:
         run: go test -race ./...
       - name: Build
         run: go build -ldflags "-X main.version=ci" -o kameow-term ./cmd/kameow-term && ./kameow-term -version
+
+  # Builds the .deb and .rpm the way the release does, without publishing
+  # them, and installs and removes each in a clean container of its
+  # distribution, so a packaging mistake shows up here and not at release time.
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - name: Build packages
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go build -trimpath -ldflags "-s -w -X main.version=0.0.0" -o dist/kameow-term ./cmd/kameow-term
+          packaging/linux/package.sh 0.0.0 amd64 dist/kameow-term dist
+          ls -l dist
+      - name: Install and remove the .deb on Ubuntu
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" ubuntu:latest sh -euxc '
+            apt-get update -qq
+            apt-get install -y -qq /dist/kameow-term_0.0.0_amd64.deb
+            kameow-term -version
+            test -f /usr/lib/systemd/system/kameow-term@.service
+            test -f /usr/share/doc/kameow-term/LICENSE
+            apt-get remove -y -qq kameow-term
+            test ! -e /usr/bin/kameow-term'
+      - name: Install and remove the .rpm on Fedora
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest sh -euxc '
+            dnf install -y -q /dist/kameow-term-0.0.0-1.x86_64.rpm
+            kameow-term -version
+            test -f /usr/lib/systemd/system/kameow-term@.service
+            test -f /usr/share/doc/kameow-term/LICENSE
+            dnf remove -y -q kameow-term
+            test ! -e /usr/bin/kameow-term'
