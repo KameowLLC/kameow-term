@@ -10,6 +10,14 @@ import (
 	"testing"
 )
 
+// kameow-term refuses to start as root (TestRefusesToRunAsRoot). Every other
+// test runs as an ordinary user whoever runs go test, such as root in a
+// container.
+func TestMain(m *testing.M) {
+	geteuid = func() int { return 1000 }
+	os.Exit(m.Run())
+}
+
 // flagsFrom writes content as a flags file and reads it back.
 func flagsFrom(t *testing.T, content string) []fileFlag {
 	t.Helper()
