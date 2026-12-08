@@ -6,7 +6,7 @@ platform: linux
 version: ${VERSION}
 section: admin
 priority: optional
-maintainer: kameow-term maintainers
+maintainer: Kameow LLC
 vendor: KameowLLC
 homepage: https://github.com/KameowLLC/kameow-term
 license: MIT

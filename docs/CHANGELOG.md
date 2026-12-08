@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The copyright holder and the package maintainer are now Kameow LLC.
 - There is no Homebrew tap yet; the READMEs say so and explain how to open
   the macOS binary when a browser download is quarantined.
 
