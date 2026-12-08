@@ -41,6 +41,8 @@ jobs:
   # Builds the .deb and .rpm the way the release does, without publishing
   # them, and installs and removes each in a clean container of its
   # distribution, so a packaging mistake shows up here and not at release time.
+  # The documentation files are checked in the package listing: the
+  # distributions' container images skip /usr/share/doc when installing.
   packages:
     runs-on: ubuntu-latest
     steps:
@@ -65,7 +67,7 @@ jobs:
             apt-get install -y -qq /dist/kameow-term_0.0.0_amd64.deb
             kameow-term -version
             test -f /usr/lib/systemd/system/kameow-term@.service
-            test -f /usr/share/doc/kameow-term/LICENSE
+            dpkg-deb -c /dist/kameow-term_0.0.0_amd64.deb | grep -q " ./usr/share/doc/kameow-term/LICENSE$"
             apt-get remove -y -qq kameow-term
             test ! -e /usr/bin/kameow-term'
       - name: Install and remove the .rpm on Fedora
@@ -74,6 +76,6 @@ jobs:
             dnf install -y -q /dist/kameow-term-0.0.0-1.x86_64.rpm
             kameow-term -version
             test -f /usr/lib/systemd/system/kameow-term@.service
-            test -f /usr/share/doc/kameow-term/LICENSE
+            rpm -qlp /dist/kameow-term-0.0.0-1.x86_64.rpm | grep -qx /usr/share/doc/kameow-term/LICENSE
             dnf remove -y -q kameow-term
             test ! -e /usr/bin/kameow-term'
