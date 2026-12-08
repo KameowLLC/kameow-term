@@ -1,0 +1,90 @@
+# Usage
+
+```sh
+kameow-term                                   # 127.0.0.1:7681
+kameow-term -addr 127.0.0.1:9000
+```
+
+## Flags
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-addr` | `127.0.0.1:7681` | Listen address |
+| `-macros` | `<config dir>/kameow-term/macros.json` | Where the custom buttons are stored |
+| `-access-team` | | Cloudflare Zero Trust team name; turns on Access JWT verification |
+| `-access-aud` | | Application Audience (AUD) tag of the Access application |
+| `-allowed-host` | | Extra host names accepted in the `Host` header, comma separated (see [Security](../README.md#security)) |
+| `-allow-remote` | off | Permit a non-loopback `-addr` (dangerous) |
+| `-allow-ip` | any | Only accept connections from these IP addresses or ranges, comma separated (see [Deployment](deployment.md#on-a-local-network)) |
+| `-login-url` | | Print the links that sign a browser in, then exit |
+| `-no-auth` | off | Do not require the login token (loopback only; any local user gets a shell) |
+| `-version` | | Print the version |
+
+`<config dir>` is `~/.config` on Linux and `~/Library/Application Support` on macOS.
+
+## Signing in
+
+Without Access verification, a browser signs in once with the login token.
+kameow-term creates it on first start in `<config dir>/kameow-term/token`
+(mode `0600`) and never prints it to its log. To get a link that signs you in:
+
+```sh
+kameow-term -login-url
+```
+
+It prints `http://127.0.0.1:7681/login?token=…`, plus an `https://` link for
+each `-allowed-host`. Open it on the device; the browser then keeps a cookie
+for 400 days. You can also paste the token into the form at `/login`. To sign
+every device out, delete the token file and restart kameow-term.
+
+The cookie holds the token itself, and browsers send it to every port on the
+same host, so other web servers on `127.0.0.1` can receive it; see
+[Security](../README.md#security).
+
+With Access verification on, Access signs you in and there is no login token.
+
+## Shell
+
+Each browser connection runs your login shell (`$SHELL -l`) and ends it when
+the connection closes: a reload, a dropped network or a locked phone starts a
+fresh shell.
+
+## Flags file
+
+Default flags can be kept in `<config dir>/kameow-term/flags`, one per line.
+Flags on the command line come after them and win. This is how you configure
+a service that cannot pass arguments, such as `brew services`.
+
+```
+# Cloudflare Access verification
+-access-team myteam
+-access-aud 0123456789abcdef
+# or, without Access verification, the tunnel hostname:
+# -allowed-host term.example.com
+```
+
+Local-only, the default, needs no lines at all. To open kameow-term to your
+home network only:
+
+```
+-addr 0.0.0.0:7681
+-allow-remote
+-allow-ip 192.168.1.0/24
+```
+
+Each line is `-name value`, `-name=value` or, for on/off flags, just `-name`
+(`-name true` and `-name=false` also work). Values may contain spaces and may
+be wrapped in quotes. Blank lines and lines starting with `#` are ignored.
+Errors name the file and line. kameow-term logs the path when it uses the
+file.
+
+## Custom buttons
+
+- Tap **＋** to add a button and choose *Key combo* or *Text*.
+- A key combo is one or more steps; each step is Ctrl / Alt / Shift plus a
+  character or a named key (Esc, Tab, arrows, Home, End, PgUp, PgDn, F1–F12, …).
+- Tap **✎** to enter edit mode, then tap a button to change, delete or move it.
+- **Ctrl** and **Alt** in the fixed row are sticky: tap one, type a key, and it
+  releases by itself.
+- On macOS desktops, hold Option while dragging to select text; Cmd+C and
+  Cmd+V copy and paste.

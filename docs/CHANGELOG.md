@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-09
+
+First release.
+
+### Terminal
+
+- Web terminal running your login shell (`$SHELL -l`), with automatic
+  reconnect; each connection is a fresh shell, and after a dropped connection
+  the new shell says so.
+- Fixed key row: Esc, Tab, sticky Ctrl and Alt, arrows, keyboard toggle.
+- Custom key buttons edited in the page: key combos, multi-step sequences and
+  text snippets. They are stored on the server and shared by every device; a
+  save that would overwrite an edit made on another device is refused and the
+  page reloads the current set.
+- Buttons flash when tapped, and vibrate where the browser allows it.
+- Swipe scrolling: the scrollback, or wheel events at the finger's position
+  for programs that use the mouse (so tmux scrolls the pane you swipe on).
+- English and Traditional Chinese interface, picked from the browser
+  language.
+
+### Security
+
+- Loopback-only listening by default; a non-loopback `-addr` needs
+  `-allow-remote`.
+- Every request is checked by kameow-term itself: the Cloudflare Access JWT
+  (`-access-team`, `-access-aud`), or else a login token kept in
+  `<config dir>/kameow-term/token` (mode 0600). Get the sign-in link with
+  `kameow-term -login-url`. `-no-auth` turns the token off, on loopback only.
+- `-allow-ip` accepts connections only from the given addresses or ranges,
+  checked against the connecting address, never forwarded headers.
+- Without Access verification, the `Host` header must be `localhost`, an IP
+  address or a name given with `-allowed-host`, against DNS rebinding.
+- Same-origin checks on WebSocket upgrades and writes, and a strict
+  Content-Security-Policy with no third-party resources.
+- kameow-term refuses to start as root.
+- Request read and idle timeouts; denied requests are logged quoted and rate
+  limited, and the login token is never logged.
+
+### Configuration and packaging
+
+- Default flags can be kept in `<config dir>/kameow-term/flags`, for services
+  that cannot pass arguments.
+- Single static binary for Linux and macOS, amd64 and arm64; `.deb` and
+  `.rpm` packages; a systemd template unit, `kameow-term@.service`, that runs
+  as the user in the instance name; a Homebrew formula.
+- Release archives come with `SHA256SUMS` and signed build provenance.
+- Go 1.23 or newer is required to build from source.
+
+[Unreleased]: https://github.com/KameowLLC/kameow-term/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/KameowLLC/kameow-term/releases/tag/v0.1.0

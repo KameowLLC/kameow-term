@@ -1,0 +1,444 @@
+// The page: terminal, key rows and the button editor. Input encoding lives
+// in input.js, the stored list client in store.js, and the key button rules
+// (limits, key names) come from the server as schema.js.
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const schema = kameowSchema;
+  const { encodeKey, typed, encodeButton, autoLabel: makeLabel, createMouseEncoding, cellAt, keyFromInput, chunks } = kameowInput;
+
+  // ---------- i18n: English by default, Traditional Chinese for zh browsers ----------
+  const STRINGS = {
+    en: {
+      addKey: 'Add key', editKey: 'Edit key', keyCombo: 'Key combo', text: 'Text',
+      stepsLabel: 'Keys (add steps for a sequence, e.g. Ctrl+B then n)', addStep: '+ Add step',
+      textLabel: 'Text to send', autoEnter: 'Press Enter after sending',
+      nameLabel: 'Button label (leave empty to generate one)',
+      moveLeft: '\u2190 Left', moveRight: 'Right \u2192', del: 'Delete', cancel: 'Cancel', save: 'Save',
+      done: 'Done', preview: 'Preview: ', char: 'Char \u2192', textFallback: 'text',
+      saveFailed: 'could not save key buttons', loadFailed: 'could not load key buttons',
+      conflict: 'key buttons were changed on another device and have been reloaded; please try again',
+      stale: 'this button changed in the meantime; the list has been reloaded, please try again',
+      signedOut: 'not signed in any more; reload the page to sign in again',
+      lost: 'connection lost (code {code}); this is a new shell',
+    },
+    'zh-Hant': {
+      addKey: '\u65b0\u589e\u6309\u9375', editKey: '\u7de8\u8f2f\u6309\u9375', keyCombo: '\u6309\u9375\u7d44\u5408', text: '\u6587\u5b57\u6307\u4ee4',
+      stepsLabel: '\u6309\u9375\uff08\u53ef\u52a0\u591a\u6b65\uff0c\u4f8b\u5982 Ctrl+B \u4e4b\u5f8c\u518d\u6309 n\uff09', addStep: '+ \u52a0\u4e00\u6b65',
+      textLabel: '\u8981\u9001\u51fa\u7684\u6587\u5b57', autoEnter: '\u9001\u51fa\u5f8c\u81ea\u52d5\u6309 Enter',
+      nameLabel: '\u6309\u9215\u540d\u7a31\uff08\u7559\u7a7a\u81ea\u52d5\u7522\u751f\uff09',
+      moveLeft: '\u2190 \u5de6\u79fb', moveRight: '\u53f3\u79fb \u2192', del: '\u522a\u9664', cancel: '\u53d6\u6d88', save: '\u5132\u5b58',
+      done: '\u5b8c\u6210', preview: '\u9810\u89bd\uff1a', char: '\u5b57\u5143 \u2192', textFallback: '\u6587\u5b57',
+      saveFailed: '\u6309\u9375\u8a2d\u5b9a\u5132\u5b58\u5931\u6557', loadFailed: '\u6309\u9375\u8a2d\u5b9a\u8f09\u5165\u5931\u6557',
+      conflict: '\u6309\u9375\u8a2d\u5b9a\u5df2\u5728\u5176\u4ed6\u88dd\u7f6e\u4e0a\u8b8a\u66f4\uff0c\u5df2\u91cd\u65b0\u8f09\u5165\uff0c\u8acb\u518d\u8a66\u4e00\u6b21',
+      stale: '\u9019\u500b\u6309\u9375\u525b\u525b\u88ab\u8b8a\u66f4\u904e\uff0c\u5df2\u91cd\u65b0\u8f09\u5165\uff0c\u8acb\u518d\u8a66\u4e00\u6b21',
+      lost: '\u9023\u7dda\u4e2d\u65b7\uff08\u4ee3\u78bc {code}\uff09\uff0c\u9019\u662f\u65b0\u7684 shell',
+      signedOut: '\u767b\u5165\u5df2\u5931\u6548\uff0c\u8acb\u91cd\u65b0\u6574\u7406\u9801\u9762\u4ee5\u91cd\u65b0\u767b\u5165',
+    },
+  };
+  const lang = /^zh\b/i.test(navigator.language || '') ? 'zh-Hant' : 'en';
+  const t = (key) => STRINGS[lang][key] || STRINGS.en[key];
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+
+  const autoLabel = (m) => makeLabel(m, schema.maxLabel, t('textFallback'));
+
+  // ---------- terminal ----------
+  const term = new Terminal({
+    fontSize: 14, cursorBlink: true, scrollback: 5000, allowProposedApi: true,
+    // macOS: when a program has the mouse, hold Option while dragging to select text, then Cmd+C.
+    macOptionClickForcesSelection: true,
+    fontFamily: 'ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK TC", monospace',
+    theme: { background: '#101418', foreground: '#e6e9ee' },
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open($('term'));
+
+  let ws = null;
+  let retry = null;
+  let delay = 2000; // reconnect delay; doubles up to 30 s while connecting fails
+  let authWarned = false;
+  let lostCode = null; // close code of the last connection that dropped
+  const dot = document.createElement('span');
+  dot.id = 'dot';
+
+  const wsSend = (obj) => ws && ws.readyState === 1 && ws.send(JSON.stringify(obj));
+  // Large pastes go out in pieces that stay under the server's message limit.
+  const sendInput = (d) => { for (const part of chunks(d, 16384)) wsSend({ t: 'i', d: part }); };
+  // xterm.js emits X10 mouse reports as binary strings (one character per byte).
+  const sendBinary = (d) => wsSend({ t: 'b', d });
+  const sendResize = () => wsSend({ t: 'r', cols: term.cols, rows: term.rows });
+
+  function connect() {
+    clearTimeout(retry);
+    if (ws && ws.readyState <= 1) return;
+    // Handlers ignore events from an older socket that is still closing.
+    const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    let opened = false;
+    ws = sock;
+    sock.binaryType = 'arraybuffer';
+    sock.onopen = () => {
+      if (ws !== sock) return;
+      opened = true;
+      delay = 2000;
+      authWarned = false;
+      // Every connection is a fresh shell: drop modes the previous program
+      // left behind (alternate screen, mouse tracking, hidden cursor, ...).
+      term.reset();
+      mouse.reset();
+      // Say why the previous shell went away; reset() would erase it earlier.
+      if (lostCode !== null) report(t('lost').replace('{code}', lostCode));
+      lostCode = null;
+      dot.classList.add('ok');
+      sendResize();
+      if (!store.loaded && !dlg.open) loadMacros();
+    };
+    sock.onmessage = (e) => {
+      if (ws === sock) term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
+    };
+    sock.onclose = (e) => {
+      if (ws !== sock) return;
+      dot.classList.remove('ok');
+      if (opened) lostCode = e.code;
+      if (!opened) checkSession();
+      retry = setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 30000);
+    };
+  }
+
+  // checkSession runs when a connection could not be opened: a lost sign-in
+  // (expired login cookie or Access session) needs the user, not retries.
+  async function checkSession() {
+    try {
+      const r = await fetch('/api/session', { redirect: 'manual', cache: 'no-store' });
+      if (r.status === 401) { location.href = '/login'; return; }
+      if ((r.type === 'opaqueredirect' || r.status === 403) && !authWarned) {
+        authWarned = true;
+        report(t('signedOut'));
+      }
+    } catch { /* offline: keep retrying */ }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    connect();
+    if (!dlg.open) loadMacros(); // pick up edits made on another device
+  });
+
+  // ---------- sticky modifiers ----------
+  const mods = { ctrl: false, alt: false };
+  const modBtns = {};
+  function setMod(name, on) {
+    mods[name] = on;
+    modBtns[name].classList.toggle('on', on);
+  }
+  function clearMods() { setMod('ctrl', false); setMod('alt', false); }
+
+  // Typed input: an armed Ctrl/Alt applies to the next character, then releases.
+  term.onData((d) => {
+    const r = typed(d, mods);
+    sendInput(r.data);
+    if (r.usedMods) clearMods();
+  });
+  term.onBinary(sendBinary);
+  term.onResize(sendResize);
+
+  function pressKey(key) {
+    sendInput(encodeKey({ ctrl: mods.ctrl, alt: mods.alt, key }, term.modes.applicationCursorKeysMode));
+    clearMods();
+  }
+
+  // ---------- buttons (must not steal focus, or the soft keyboard closes) ----------
+  // Safari on iOS shows :active only when the page listens for touches.
+  document.addEventListener('touchstart', () => {}, { passive: true });
+
+  // confirmTap shows that a tap landed: a short flash, and a short vibration
+  // where the browser allows it (not Safari on iOS).
+  function confirmTap(b) {
+    b.classList.remove('pressed');
+    void b.offsetWidth; // restart the flash on a quick second tap
+    b.classList.add('pressed');
+    clearTimeout(b.pressedTimer);
+    b.pressedTimer = setTimeout(() => b.classList.remove('pressed'), 160);
+    if (navigator.vibrate) navigator.vibrate(10);
+  }
+  function makeKey(label, onTap, cls = '') {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'key ' + cls;
+    b.textContent = label;
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => { confirmTap(b); onTap(e); });
+    return b;
+  }
+
+  const fixed = $('fixed');
+  fixed.append(dot);
+  fixed.append(makeKey('Esc', () => pressKey('Esc')));
+  fixed.append(makeKey('Tab', () => pressKey('Tab')));
+  modBtns.ctrl = makeKey('Ctrl', () => setMod('ctrl', !mods.ctrl));
+  modBtns.alt = makeKey('Alt', () => setMod('alt', !mods.alt));
+  fixed.append(modBtns.ctrl, modBtns.alt);
+  for (const [label, key] of [['\u2190', 'Left'], ['\u2193', 'Down'], ['\u2191', 'Up'], ['\u2192', 'Right']]) {
+    fixed.append(makeKey(label, () => pressKey(key)));
+  }
+  fixed.append(makeKey('\u2328', () => {
+    if (document.activeElement === term.textarea) term.blur(); else term.focus();
+  }));
+
+  // ---------- custom buttons (macros) ----------
+  const store = kameowStore.createButtonStore((url, opts) => fetch(url, opts));
+  let editing = false;
+
+  // An armed Ctrl/Alt is added to the first key of a key button; either way it releases.
+  function runMacro(m) {
+    sendInput(encodeButton(m, mods, term.modes.applicationCursorKeysMode));
+    clearMods();
+  }
+
+  function renderMacros() {
+    const row = $('macros');
+    row.textContent = '';
+    store.list.forEach((m, i) => {
+      row.append(makeKey(m.label || autoLabel(m), () => (editing ? openEditor(i) : runMacro(m)), 'macro'));
+    });
+    row.append(makeKey('\uff0b', () => openEditor(-1), 'tool'));
+    row.append(makeKey(editing ? t('done') : '\u270e', () => {
+      editing = !editing;
+      document.body.classList.toggle('editing', editing);
+      renderMacros();
+    }, 'tool' + (editing ? ' on' : '')));
+  }
+
+  function report(msg) {
+    msg = msg.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
+    if (dlg.open) $('edError').textContent = msg;
+    else term.write(`\r\n\x1b[31m[${msg}]\x1b[0m\r\n`);
+  }
+
+  async function loadMacros() {
+    const wasLoaded = store.loaded;
+    const r = await store.load();
+    // A failed reload keeps the list we have; only a first failure is worth a message.
+    if (!r.ok && !wasLoaded) report(`${t('loadFailed')}: ${r.error}`);
+    renderMacros();
+  }
+
+  // commit saves a change and reports the outcome. Returns true when saved.
+  async function commit(update) {
+    const r = await store.commit(update);
+    if (r.status === 'busy') return false; // a double tap; the first one is still saving
+    renderMacros();
+    if (r.status === 'saved') return true;
+    if (r.status === 'conflict' || r.status === 'stale') {
+      dlg.close();
+      report(t(r.status));
+    } else {
+      report(`${t('saveFailed')}: ${r.error}`);
+    }
+    return false;
+  }
+
+  // ---------- editor ----------
+  const dlg = $('editor');
+  let edIndex = -1;
+  let edOriginal = null; // the button as it was when the editor opened (JSON)
+  // stillThere reports whether list still has, at edIndex, the button the
+  // editor was opened for; a background reload may have changed the list.
+  const stillThere = (list) => edIndex >= 0 && edIndex < list.length &&
+    JSON.stringify(list[edIndex]) === edOriginal;
+  let edType = 'keys';
+  let edSteps = [];
+
+  function setType(t) {
+    edType = t;
+    $('paneKeys').hidden = t !== 'keys';
+    $('paneText').hidden = t !== 'text';
+    $('tabKeys').classList.toggle('primary', t === 'keys');
+    $('tabText').classList.toggle('primary', t === 'text');
+    updatePreview();
+  }
+
+  function draft() {
+    if (edType === 'text') return { type: 'text', text: $('edText').value, enter: $('edEnter').checked };
+    return { type: 'keys', steps: edSteps.filter((s) => s.key) };
+  }
+
+  function updatePreview() {
+    const d = draft();
+    const empty = d.type === 'text' ? !d.text : !d.steps.length;
+    $('preview').textContent = empty ? '' : t('preview') + autoLabel(d);
+  }
+
+  function renderSteps() {
+    const box = $('steps');
+    box.textContent = '';
+    edSteps.forEach((s, i) => {
+      const row = document.createElement('div');
+      row.className = 'step';
+      for (const mod of ['ctrl', 'alt', 'shift']) {
+        const lab = document.createElement('label');
+        lab.className = 'mod';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !!s[mod];
+        cb.addEventListener('change', () => { s[mod] = cb.checked; updatePreview(); });
+        lab.append(cb, mod[0].toUpperCase() + mod.slice(1));
+        row.append(lab);
+      }
+      const sel = document.createElement('select');
+      sel.add(new Option(t('char'), ''));
+      schema.keyNames.forEach((n) => sel.add(new Option(n, n)));
+      const isNamed = schema.keyNames.includes(s.key);
+      sel.value = isNamed ? s.key : '';
+      const ch = document.createElement('input');
+      ch.type = 'text';
+      ch.maxLength = 2; // one code point, which may be two UTF-16 units
+      ch.autocapitalize = 'off';
+      ch.setAttribute('autocorrect', 'off');
+      ch.placeholder = 'b';
+      ch.value = isNamed ? '' : s.key;
+      ch.hidden = isNamed;
+      sel.addEventListener('change', () => {
+        ch.hidden = sel.value !== '';
+        s.key = sel.value || ch.value;
+        updatePreview();
+      });
+      ch.addEventListener('input', () => {
+        ch.value = keyFromInput(ch.value);
+        s.key = ch.value;
+        updatePreview();
+      });
+      row.append(sel, ch);
+      if (edSteps.length > 1) {
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'btn small';
+        rm.textContent = '\u2715';
+        rm.addEventListener('click', () => { edSteps.splice(i, 1); renderSteps(); updatePreview(); });
+        row.append(rm);
+      }
+      box.append(row);
+    });
+    $('addStep').hidden = edSteps.length >= schema.maxSteps;
+  }
+
+  function openEditor(i) {
+    edIndex = i;
+    const m = i >= 0 ? store.list[i] : null;
+    edOriginal = m ? JSON.stringify(m) : null;
+    $('edTitle').textContent = m ? t('editKey') : t('addKey');
+    edSteps = m && m.type === 'keys' ? m.steps.map((s) => ({ ...s })) : [{ ctrl: true, key: '' }];
+    $('edText').value = m && m.type === 'text' ? m.text : '';
+    $('edEnter').checked = m && m.type === 'text' ? !!m.enter : true;
+    $('edLabel').value = m && m.label !== autoLabel(m) ? m.label : '';
+    for (const id of ['moveL', 'moveR', 'del']) $(id).hidden = !m;
+    $('edError').textContent = '';
+    renderSteps();
+    setType(m ? m.type : 'keys');
+    dlg.showModal();
+  }
+
+  $('tabKeys').addEventListener('click', () => setType('keys'));
+  $('tabText').addEventListener('click', () => setType('text'));
+  $('edText').addEventListener('input', updatePreview);
+  $('addStep').addEventListener('click', () => {
+    if (edSteps.length < schema.maxSteps) edSteps.push({ key: '' });
+    renderSteps();
+  });
+  $('cancel').addEventListener('click', () => dlg.close());
+
+  $('save').addEventListener('click', async () => {
+    const d = draft();
+    if (d.type === 'text' ? !d.text : !d.steps.length) return;
+    d.label = $('edLabel').value.trim() || autoLabel(d);
+    const ok = await commit((list) => {
+      if (edIndex < 0) { list.push(d); return list; }
+      if (!stillThere(list)) return null;
+      list[edIndex] = d;
+      return list;
+    });
+    if (ok) dlg.close();
+  });
+
+  $('del').addEventListener('click', async () => {
+    const ok = await commit((list) => {
+      if (!stillThere(list)) return null;
+      list.splice(edIndex, 1);
+      return list;
+    });
+    if (ok) dlg.close();
+  });
+
+  async function move(delta) {
+    const j = edIndex + delta;
+    if (j < 0 || j >= store.list.length) return;
+    const i = edIndex;
+    const ok = await commit((list) => {
+      if (!stillThere(list) || j >= list.length) return null;
+      [list[i], list[j]] = [list[j], list[i]];
+      return list;
+    });
+    if (ok) edIndex = j;
+  }
+  $('moveL').addEventListener('click', () => move(-1));
+  $('moveR').addEventListener('click', () => move(1));
+
+  // ---------- swipe to scroll ----------
+  // Without mouse tracking, xterm.js scrolls its own scrollback on touch.
+  // When a program has asked for the mouse (vim, less, ...), swipes are sent
+  // to it as wheel events instead.
+  // xterm.js does not expose the mouse report encoding, so the DECSET/DECRST
+  // sequences are fed to a shadow copy; the handlers return false so xterm.js
+  // still processes them.
+  const mouse = createMouseEncoding();
+  term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (p) => { mouse.setModes(p, true); return false; });
+  term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (p) => { mouse.setModes(p, false); return false; });
+  term.parser.registerEscHandler({ final: 'c' }, () => { mouse.reset(); return false; }); // RIS
+
+  const termEl = $('term');
+  let lastY = null;
+  let acc = 0;
+  termEl.addEventListener('touchstart', (e) => {
+    lastY = e.touches.length === 1 ? e.touches[0].clientY : null;
+    acc = 0;
+  }, { passive: true });
+  termEl.addEventListener('touchmove', (e) => {
+    if (lastY === null || e.touches.length !== 1 || term.modes.mouseTrackingMode === 'none') return;
+    e.preventDefault();
+    const touch = e.touches[0];
+    const y = touch.clientY;
+    acc += y - lastY;
+    lastY = y;
+    const lineH = termEl.clientHeight / term.rows;
+    const screen = termEl.querySelector('.xterm-screen') || termEl;
+    const at = cellAt(touch.clientX, touch.clientY, screen.getBoundingClientRect(), term.cols, term.rows);
+    while (Math.abs(acc) >= lineH) {
+      const up = acc > 0;
+      wsSend(mouse.wheel(up, at));
+      acc -= up ? lineH : -lineH;
+    }
+  }, { passive: false });
+
+  // ---------- layout: follow the soft keyboard ----------
+  const app = $('app');
+  function layout() {
+    const vv = window.visualViewport;
+    app.style.height = (vv ? vv.height : window.innerHeight) + 'px';
+    app.style.transform = vv ? `translateY(${vv.offsetTop}px)` : '';
+    try { fit.fit(); } catch { /* not ready yet */ }
+  }
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', layout);
+    visualViewport.addEventListener('scroll', layout);
+  }
+  window.addEventListener('resize', layout);
+
+  // Limits come from the server's schema, never from copies in the markup.
+  $('edLabel').maxLength = schema.maxLabel;
+  $('edText').maxLength = schema.maxText;
+
+  layout();
+  loadMacros().then(layout);
+  connect();
+})();

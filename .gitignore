@@ -1,0 +1,5 @@
+/kameow-term
+/dist/
+/build/
+*.tmp
+.DS_Store

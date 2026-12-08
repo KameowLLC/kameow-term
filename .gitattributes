@@ -1,0 +1,2 @@
+web/vendor/** linguist-vendored
+*.go text eol=lf

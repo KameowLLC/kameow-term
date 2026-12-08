@@ -1,0 +1,39 @@
+# .deb and .rpm packages, built by .github/workflows/release.yml:
+#   VERSION=0.1.0 GOARCH=amd64 nfpm package -f packaging/linux/nfpm.yaml -p deb -t dist/
+# Run from the repository root, with the Linux binary at build/kameow-term.
+name: kameow-term
+arch: ${GOARCH}
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: kameow-term maintainers
+vendor: KameowLLC
+homepage: https://github.com/KameowLLC/kameow-term
+license: MIT
+description: |-
+  Web terminal for phones with customizable key buttons.
+  One binary serving xterm.js and a WebSocket bridge to the user's login
+  shell. Listens on loopback only by default.
+
+contents:
+  - src: build/kameow-term
+    dst: /usr/bin/kameow-term
+    file_info:
+      mode: 0755
+  - src: packaging/systemd/kameow-term@.service
+    dst: /usr/lib/systemd/system/kameow-term@.service
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/kameow-term/LICENSE
+  - src: README.md
+    dst: /usr/share/doc/kameow-term/README.md
+  - src: third_party/
+    dst: /usr/share/doc/kameow-term/third_party/
+    type: tree
+
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+  preremove: packaging/linux/preremove.sh
+  postremove: packaging/linux/postremove.sh

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<title>kameow-term · sign in</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="login">
+<form method="post" action="/login" class="login-box">
+  <h1>kameow-term</h1>
+  <label for="token">Login token · 登入權杖</label>
+  <input type="password" id="token" name="token" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus>
+  <p id="failed" class="login-error" hidden>Wrong token. · 權杖不正確。</p>
+  <button type="submit" class="btn primary">Sign in · 登入</button>
+  <p class="login-hint">Run <code>kameow-term -login-url</code> on the server to get a sign-in link.<br>在伺服器上執行 <code>kameow-term -login-url</code> 取得登入連結。</p>
+</form>
+<script src="/login.js"></script>
+</body>
+</html>

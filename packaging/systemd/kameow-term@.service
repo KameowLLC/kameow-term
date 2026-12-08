@@ -1,0 +1,16 @@
+# One instance per user: systemctl enable --now kameow-term@alice
+# The shell runs as that user. Flags are read from the user's flags file,
+# ~/.config/kameow-term/flags (see docs/usage.md); give each instance its own
+# -addr port when more than one user runs it.
+[Unit]
+Description=kameow-term for %i - web terminal with customizable key buttons
+After=network.target
+
+[Service]
+User=%i
+ExecStart=/usr/bin/kameow-term
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

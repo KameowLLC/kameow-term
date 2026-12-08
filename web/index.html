@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#101418">
+<title>kameow-term</title>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="app">
+  <div id="term"></div>
+  <div id="bars">
+    <div class="row" id="fixed"></div>
+    <div class="row" id="macros"></div>
+  </div>
+</div>
+
+<dialog id="editor">
+  <h2 id="edTitle">Add key</h2>
+
+  <div class="seg">
+    <button type="button" class="btn" id="tabKeys" data-i18n="keyCombo">Key combo</button>
+    <button type="button" class="btn" id="tabText" data-i18n="text">Text</button>
+  </div>
+
+  <div id="paneKeys">
+    <label data-i18n="stepsLabel">Keys (add steps for a sequence, e.g. Ctrl+B then n)</label>
+    <div id="steps"></div>
+    <button type="button" class="btn small" id="addStep" data-i18n="addStep">+ Add step</button>
+  </div>
+
+  <div id="paneText" hidden>
+    <label for="edText" data-i18n="textLabel">Text to send</label>
+    <textarea id="edText" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+    <label class="check"><input type="checkbox" id="edEnter" checked> <span data-i18n="autoEnter">Press Enter after sending</span></label>
+  </div>
+
+  <label for="edLabel" data-i18n="nameLabel">Button label (leave empty to generate one)</label>
+  <input type="text" id="edLabel" autocapitalize="off" autocorrect="off">
+  <div id="preview"></div>
+  <div id="edError" role="alert"></div>
+
+  <div class="actions">
+    <button type="button" class="btn small" id="moveL" data-i18n="moveLeft">← Left</button>
+    <button type="button" class="btn small" id="moveR" data-i18n="moveRight">Right →</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn danger small" id="del" data-i18n="del">Delete</button>
+  </div>
+  <div class="actions">
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="cancel" data-i18n="cancel">Cancel</button>
+    <button type="button" class="btn primary" id="save" data-i18n="save">Save</button>
+  </div>
+</dialog>
+
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script src="/schema.js"></script>
+<script src="/input.js"></script>
+<script src="/store.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

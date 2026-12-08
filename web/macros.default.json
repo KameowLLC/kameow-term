@@ -1,0 +1,8 @@
+[
+  { "label": "^C", "type": "keys", "steps": [{ "ctrl": true, "key": "c" }] },
+  { "label": "^D", "type": "keys", "steps": [{ "ctrl": true, "key": "d" }] },
+  { "label": "^Z", "type": "keys", "steps": [{ "ctrl": true, "key": "z" }] },
+  { "label": "^L", "type": "keys", "steps": [{ "ctrl": true, "key": "l" }] },
+  { "label": "^R", "type": "keys", "steps": [{ "ctrl": true, "key": "r" }] },
+  { "label": "ls -la", "type": "text", "text": "ls -la", "enter": true }
+]

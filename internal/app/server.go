@@ -1,0 +1,150 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/KameowLLC/kameow-term/web"
+)
+
+type server struct {
+	macros    *macroStore
+	web       fs.FS
+	admission admission
+}
+
+// newServer builds the HTTP side of kameow-term from a validated config.
+func newServer(cfg config) *server {
+	defaults, err := fs.ReadFile(web.FS, "macros.default.json")
+	if err != nil {
+		panic(err)
+	}
+	return &server{
+		macros:    &macroStore{path: cfg.macrosPath, defaults: defaults},
+		web:       web.FS,
+		admission: admission{clients: cfg.allowedClients, access: cfg.access, hosts: cfg.allowedHosts, token: cfg.token, denied: newRateLimitedLog(time.Second)},
+	}
+}
+
+func (s *server) handler() http.Handler {
+	static := http.FileServer(http.FS(s.web))
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, s.web, "index.html")
+	})
+	mux.HandleFunc("GET /login", s.handleLogin)
+	mux.HandleFunc("POST /login", s.handleLogin)
+	// /api/session answers 204 to an admitted request; the page uses it to
+	// tell a lost sign-in from a lost connection.
+	mux.HandleFunc("GET /api/session", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	for _, f := range []string{"/app.js", "/app.css", "/input.js", "/store.js", "/login.js"} {
+		mux.Handle("GET "+f, static)
+	}
+	mux.HandleFunc("GET /schema.js", serveSchema)
+	mux.Handle("GET /vendor/", noDirListing(static))
+	mux.HandleFunc("GET /api/macros", s.getMacros)
+	mux.HandleFunc("PUT /api/macros", s.putMacros)
+	mux.HandleFunc("GET /ws", s.handleWS)
+	return secureHeaders(s.admission.wrap(mux))
+}
+
+// noDirListing answers 404 for directory paths instead of listing them.
+func noDirListing(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func secureHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Older Safari versions do not match ws:/wss: against 'self', so the
+		// request host is listed explicitly once it is known to be well-formed.
+		connect := "'self'"
+		if hostRE.MatchString(r.Host) {
+			connect += " ws://" + r.Host + " wss://" + r.Host
+		}
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src "+connect+
+			"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// sameOrigin reports whether a state-changing request or WebSocket upgrade
+// was issued by a page served from this very host. It stops other websites
+// from riding on the user's authenticated session.
+func sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") &&
+		u.Host != "" && strings.EqualFold(u.Host, r.Host)
+}
+
+// setTag sends the version of the stored buttons twice: as ETag, and as
+// X-Macros-ETag, which proxies leave alone even when they drop or rewrite ETag.
+func setTag(w http.ResponseWriter, tag string) {
+	w.Header().Set("ETag", tag)
+	w.Header().Set("X-Macros-ETag", tag)
+}
+
+func (s *server) getMacros(w http.ResponseWriter, _ *http.Request) {
+	data, err := s.macros.load()
+	if err != nil {
+		http.Error(w, "cannot read macros", http.StatusInternalServerError)
+		return
+	}
+	setTag(w, etag(data))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(data)
+}
+
+func (s *server) putMacros(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var list []macro
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMacrosBytes)).Decode(&list); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			http.Error(w, "key button configuration is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if err := validateMacros(list); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// If-Match carries the ETag the client last loaded. A mismatch means
+	// another device saved in between, and saving now would discard its edit.
+	tag, err := s.macros.save(list, r.Header.Get("If-Match"))
+	if errors.Is(err, errMacrosChanged) {
+		http.Error(w, "key buttons were changed elsewhere", http.StatusPreconditionFailed)
+		return
+	}
+	if err != nil {
+		http.Error(w, "cannot write macros", http.StatusInternalServerError)
+		return
+	}
+	setTag(w, tag)
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"ok":true}`))
+}
