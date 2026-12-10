@@ -21,6 +21,9 @@
       stale: 'this button changed in the meantime; the list has been reloaded, please try again',
       signedOut: 'not signed in any more; reload the page to sign in again',
       lost: 'connection lost (code {code}); this is a new shell',
+      settings: 'Settings', font: 'Font', fontSystem: 'System',
+      fontHint: 'Only fonts in which a Chinese character is exactly two letters wide are listed.',
+      fontNone: 'No font on this device has Chinese characters exactly two letters wide; the terminal uses the system font.',
     },
     'zh-Hant': {
       addKey: '\u65b0\u589e\u6309\u9375', editKey: '\u7de8\u8f2f\u6309\u9375', keyCombo: '\u6309\u9375\u7d44\u5408', text: '\u6587\u5b57\u6307\u4ee4',
@@ -34,6 +37,9 @@
       stale: '\u9019\u500b\u6309\u9375\u525b\u525b\u88ab\u8b8a\u66f4\u904e\uff0c\u5df2\u91cd\u65b0\u8f09\u5165\uff0c\u8acb\u518d\u8a66\u4e00\u6b21',
       lost: '\u9023\u7dda\u4e2d\u65b7\uff08\u4ee3\u78bc {code}\uff09\uff0c\u9019\u662f\u65b0\u7684 shell',
       signedOut: '\u767b\u5165\u5df2\u5931\u6548\uff0c\u8acb\u91cd\u65b0\u6574\u7406\u9801\u9762\u4ee5\u91cd\u65b0\u767b\u5165',
+      settings: '\u8a2d\u5b9a', font: '\u5b57\u578b', fontSystem: '\u7cfb\u7d71\u9810\u8a2d',
+      fontHint: '\u53ea\u5217\u51fa\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\u3002',
+      fontNone: '\u9019\u53f0\u88dd\u7f6e\u4e0a\u6c92\u6709\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\uff0c\u7d42\u7aef\u6a5f\u4f7f\u7528\u7cfb\u7d71\u5b57\u578b\u3002',
     },
   };
   const lang = /^zh\b/i.test(navigator.language || '') ? 'zh-Hant' : 'en';
@@ -44,16 +50,53 @@
   const autoLabel = (m) => makeLabel(m, schema.maxLabel, t('textFallback'));
 
   // ---------- terminal ----------
+  const FONT_SIZE = 14;
   const term = new Terminal({
-    fontSize: 14, cursorBlink: true, scrollback: 5000, allowProposedApi: true,
+    fontSize: FONT_SIZE, cursorBlink: true, scrollback: 5000, allowProposedApi: true,
     // macOS: when a program has the mouse, hold Option while dragging to select text, then Cmd+C.
     macOptionClickForcesSelection: true,
-    fontFamily: 'ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK TC", monospace',
+    fontFamily: kameowFonts.FALLBACK, // replaced once the fonts are measured (see below)
     theme: { background: '#101418', foreground: '#e6e9ee' },
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open($('term'));
+
+  // ---------- font: wide characters exactly two cells wide (fonts.js) ----------
+  const storage = (() => { try { return window.localStorage; } catch { return null; } })();
+  const measureCtx = document.createElement('canvas').getContext('2d');
+  const fontEnv = {
+    measure(family, text) {
+      measureCtx.font = `${FONT_SIZE}px ${family}`;
+      return measureCtx.measureText(text).width;
+    },
+    // A local() face that never settles must not hold up the font list.
+    async loadFace(name, source, descriptors) {
+      let face = null;
+      try {
+        face = new FontFace(name, source, descriptors);
+        document.fonts.add(face);
+        await Promise.race([face.load(), new Promise((_, fail) => setTimeout(fail, 3000))]);
+        return true;
+      } catch {
+        if (face) document.fonts.delete(face);
+        return false;
+      }
+    },
+  };
+  let fonts = []; // [{ name, family }] that are proportional on this device
+  let font = null; // the one in use; null means kameowFonts.FALLBACK
+  function applyFont(f) {
+    font = f;
+    term.options.fontFamily = f ? f.family : kameowFonts.FALLBACK;
+    layout();
+  }
+  const fontsReady = kameowFonts.findFonts(fontEnv)
+    .catch(() => [])
+    .then((found) => {
+      fonts = found;
+      applyFont(kameowFonts.choose(found, kameowFonts.saved(storage)));
+    });
 
   let ws = null;
   let retry = null;
@@ -208,6 +251,9 @@
       document.body.classList.toggle('editing', editing);
       renderMacros();
     }, 'tool' + (editing ? ' on' : '')));
+    const gear = makeKey('\u2699\ufe0e', openSettings, 'tool');
+    gear.setAttribute('aria-label', t('settings'));
+    row.append(gear);
   }
 
   function report(msg) {
@@ -383,6 +429,36 @@
   }
   $('moveL').addEventListener('click', () => move(-1));
   $('moveR').addEventListener('click', () => move(1));
+
+  // ---------- settings ----------
+  const setDlg = $('settings');
+  const fontSel = $('fontSel');
+  const fontLabel = (f) => (f.name === kameowFonts.SYSTEM ? t('fontSystem') : f.name);
+  function previewFont() {
+    const f = fonts[fontSel.selectedIndex];
+    $('fontPreview').style.fontFamily = f ? f.family : kameowFonts.FALLBACK;
+  }
+  async function openSettings() {
+    await fontsReady;
+    fontSel.textContent = '';
+    fonts.forEach((f) => fontSel.add(new Option(fontLabel(f), f.name, false, f === font)));
+    fontSel.disabled = !fonts.length;
+    $('setSave').disabled = !fonts.length;
+    $('fontHint').textContent = t(fonts.length ? 'fontHint' : 'fontNone');
+    $('fontPreview').textContent = kameowFonts.SAMPLE;
+    previewFont();
+    setDlg.showModal();
+  }
+  fontSel.addEventListener('change', previewFont);
+  $('setCancel').addEventListener('click', () => setDlg.close());
+  $('setSave').addEventListener('click', () => {
+    const f = fonts[fontSel.selectedIndex];
+    if (f) {
+      kameowFonts.save(storage, f.name);
+      applyFont(f);
+    }
+    setDlg.close();
+  });
 
   // ---------- swipe to scroll ----------
   // Without mouse tracking, xterm.js scrolls its own scrollback on touch.

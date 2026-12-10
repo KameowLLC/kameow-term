@@ -26,6 +26,9 @@ token. Whoever gets in has a shell as the user running it, so read
   (`$SHELL -l`); a reload or dropped connection ends it.
 - **Touch scrolling.** Swipe to scroll back; programs that use the mouse get
   wheel events.
+- **Chinese text without gaps.** Chinese characters fill exactly two
+  terminal cells. Tap **⚙** to pick another font; only fonts that line up
+  this way on your device are offered.
 - **Shared configuration.** Buttons are stored on the server, so every device
   sees the same set. A save that would overwrite an edit from another device
   is refused, and the page reloads the current set.

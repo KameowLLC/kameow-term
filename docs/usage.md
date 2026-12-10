@@ -86,5 +86,30 @@ file.
 - Tap **✎** to enter edit mode, then tap a button to change, delete or move it.
 - **Ctrl** and **Alt** in the fixed row are sticky: tap one, type a key, and it
   releases by itself.
+- Tap **⚙** to open the settings.
 - On macOS desktops, hold Option while dragging to select text; Cmd+C and
   Cmd+V copy and paste.
+
+## Font
+
+A Chinese character takes two terminal cells. Most monospaced fonts have no
+Chinese characters, so the browser borrows them from the system's Chinese
+font, which is narrower than two cells: that leaves a gap after every
+character. kameow-term therefore resizes the system Chinese font (PingFang
+on Apple devices, Microsoft JhengHei on Windows, Noto Sans CJK on Android and
+Linux) so that it fills exactly two cells. Chinese characters then look a
+little larger than Latin ones.
+
+Tap **⚙** to choose another font. The menu lists only fonts that are
+installed on the device and line up exactly: a Chinese character as wide as
+two Latin characters, measured in the browser. Fonts that are drawn that way
+already, such as Sarasa Mono TC or Noto Sans Mono CJK TC, are used as they
+are. The choice is stored in the browser, so each device keeps its own.
+
+If the browser cannot resize fonts (it needs `size-adjust`, Safari 17 or a
+current Chrome or Firefox) and has no such font installed, the menu is empty
+and the terminal uses the system font as before.
+
+This fixes gaps, not width disagreements: characters such as emoji or `※`
+can still be counted as one cell by a program and two by the terminal (or the
+other way round), which shifts the rest of the line.

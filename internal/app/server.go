@@ -42,7 +42,7 @@ func (s *server) handler() http.Handler {
 	// /api/session answers 204 to an admitted request; the page uses it to
 	// tell a lost sign-in from a lost connection.
 	mux.HandleFunc("GET /api/session", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	for _, f := range []string{"/app.js", "/app.css", "/input.js", "/store.js", "/login.js"} {
+	for _, f := range []string{"/app.js", "/app.css", "/input.js", "/store.js", "/fonts.js", "/login.js"} {
 		mux.Handle("GET "+f, static)
 	}
 	mux.HandleFunc("GET /schema.js", serveSchema)

@@ -58,11 +58,25 @@
   </div>
 </dialog>
 
+<dialog id="settings">
+  <h2 data-i18n="settings">Settings</h2>
+  <label for="fontSel" data-i18n="font">Font</label>
+  <select id="fontSel"></select>
+  <pre id="fontPreview"></pre>
+  <p class="hint" id="fontHint"></p>
+  <div class="actions">
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="setCancel" data-i18n="cancel">Cancel</button>
+    <button type="button" class="btn primary" id="setSave" data-i18n="save">Save</button>
+  </div>
+</dialog>
+
 <script src="/vendor/xterm.js"></script>
 <script src="/vendor/addon-fit.js"></script>
 <script src="/schema.js"></script>
 <script src="/input.js"></script>
 <script src="/store.js"></script>
+<script src="/fonts.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

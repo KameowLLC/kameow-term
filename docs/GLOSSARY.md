@@ -27,6 +27,11 @@ conditional, so a stale device cannot overwrite a newer list.
 the stored list and the rules for changing it: never save a list that failed
 to load, adopt a change only once saved, reload on conflict.
 
+**Proportional font** (`kameowFonts`, `web/fonts.js`): a terminal font in
+which a wide (Chinese, Japanese, Korean) character is exactly as wide as two
+Latin characters, so it fills its two cells without a gap. The page measures
+the fonts on the device and offers only these.
+
 **Input encoding** (`kameowInput`, `web/input.js`): turning key presses, key
 buttons and swipes into the bytes a terminal expects, as xterm sends them.
 

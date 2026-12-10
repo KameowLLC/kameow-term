@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A settings dialog (**⚙** in the key button row) with a font menu. It lists
+  only the fonts on the device in which a Chinese character is exactly two
+  Latin characters wide. The choice is kept per device.
+
+### Fixed
+
+- Chinese characters no longer have gaps between them: with a Latin-only
+  font, the system Chinese font is resized to fill exactly two terminal cells.
+
 ## [0.1.1] - 2026-12-09
 
 ### Changed
