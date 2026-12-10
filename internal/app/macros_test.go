@@ -11,14 +11,17 @@ import (
 	"github.com/KameowLLC/kameow-term/web"
 )
 
-func TestValidateMacros(t *testing.T) {
+// oneRow is a layout with the given buttons in a single row.
+func oneRow(list ...macro) layout { return layout{Rows: [][]macro{list}} }
+
+func TestValidateMacro(t *testing.T) {
 	long := strings.Repeat("x", 2001)
 	cases := []struct {
 		name string
 		in   []macro
 		ok   bool
 	}{
-		{"empty list", nil, true},
+		{"empty row", nil, true},
 		{"keys", []macro{{Label: "^C", Type: "keys", Steps: []keyStep{{Ctrl: true, Key: "c"}}}}, true},
 		{"two steps", []macro{{Type: "keys", Steps: []keyStep{{Ctrl: true, Key: "b"}, {Key: "n"}}}}, true},
 		{"named key", []macro{{Type: "keys", Steps: []keyStep{{Shift: true, Key: "Tab"}}}}, true},
@@ -43,10 +46,45 @@ func TestValidateMacros(t *testing.T) {
 		{"empty text", []macro{{Type: "text"}}, false},
 		{"long text", []macro{{Type: "text", Text: long}}, false},
 		{"long label", []macro{{Label: long, Type: "text", Text: "x"}}, false},
+		{"ctrl modifier", []macro{{Label: "Ctrl", Type: "modifier", Mod: "ctrl"}}, true},
+		{"alt modifier", []macro{{Type: "modifier", Mod: "alt"}}, true},
+		{"shift modifier", []macro{{Type: "modifier", Mod: "shift"}}, false},
+		{"modifier without mod", []macro{{Type: "modifier"}}, false},
+		{"modifier with keys", []macro{{Type: "modifier", Mod: "ctrl", Steps: []keyStep{{Key: "c"}}}}, false},
+		{"modifier with text", []macro{{Type: "modifier", Mod: "ctrl", Text: "rm -rf ~"}}, false},
+		{"keyboard", []macro{{Label: "\u2328", Type: "keyboard"}}, true},
+		{"keyboard with text", []macro{{Type: "keyboard", Text: "x", Enter: true}}, false},
+		{"keyboard with enter", []macro{{Type: "keyboard", Enter: true}}, false},
+		{"mod on a text button", []macro{{Type: "text", Text: "x", Mod: "ctrl"}}, false},
 		{"too many", make([]macro, maxMacros+1), false},
 	}
 	for _, c := range cases {
-		if err := validateMacros(c.in); (err == nil) != c.ok {
+		if err := validateLayout(oneRow(c.in...)); (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok = %v", c.name, err, c.ok)
+		}
+	}
+}
+
+func TestValidateLayoutRows(t *testing.T) {
+	b := macro{Type: "text", Text: "x"}
+	many := make([]macro, maxMacros/2+1)
+	for i := range many {
+		many[i] = b
+	}
+	cases := []struct {
+		name string
+		rows [][]macro
+		ok   bool
+	}{
+		{"no rows", nil, false},
+		{"one empty row", [][]macro{{}}, true},
+		{"three rows", [][]macro{{b}, {}, {b}}, true},
+		{"four rows", [][]macro{{b}, {b}, {b}, {b}}, false},
+		{"limit counts every row", [][]macro{many, many}, false},
+		{"bad button in a later row", [][]macro{{b}, {{Type: "exec"}}}, false},
+	}
+	for _, c := range cases {
+		if err := validateLayout(layout{Rows: c.rows}); (err == nil) != c.ok {
 			t.Errorf("%s: err = %v, want ok = %v", c.name, err, c.ok)
 		}
 	}
@@ -57,51 +95,110 @@ func TestDefaultMacrosAreValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var list []macro
-	if err := json.Unmarshal(data, &list); err != nil {
+	var l layout
+	if err := json.Unmarshal(data, &l); err != nil {
 		t.Fatal(err)
 	}
-	if len(list) == 0 {
-		t.Fatal("no default macros")
-	}
-	if err := validateMacros(list); err != nil {
+	if err := validateLayout(l); err != nil {
 		t.Fatal(err)
 	}
+	// The first row holds the keys that were fixed before rows existed;
+	// upgrade puts it above an old file's buttons.
+	var first []string
+	for _, m := range l.Rows[0] {
+		first = append(first, m.Label)
+	}
+	if got, want := strings.Join(first, " "), "Esc Tab Ctrl Alt \u2190 \u2193 \u2191 \u2192 \u2328"; got != want {
+		t.Errorf("default first row = %q, want %q", got, want)
+	}
+	if len(l.Rows) < 2 || len(l.Rows[1]) == 0 {
+		t.Error("no default key buttons below the first row")
+	}
+}
+
+// readLayout loads s and decodes it.
+func readLayout(t *testing.T, s *macroStore) layout {
+	t.Helper()
+	data, err := s.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l layout
+	if err := json.Unmarshal(data, &l); err != nil {
+		t.Fatalf("stored configuration is not a layout: %v\n%s", err, data)
+	}
+	return l
 }
 
 func TestMacroStore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "macros.json")
-	s := &macroStore{path: path, defaults: []byte(`[]`)}
+	defaults := `{"rows":[[]]}`
+	s := &macroStore{path: path, defaults: []byte(defaults)}
 
 	got, err := s.load()
-	if err != nil || string(got) != "[]" {
+	if err != nil || string(got) != defaults {
 		t.Fatalf("load before save = %q, %v; want defaults", got, err)
 	}
 
-	want := []macro{{Label: "^B", Type: "keys", Steps: []keyStep{{Ctrl: true, Key: "b"}}}}
+	want := oneRow(macro{Label: "^B", Type: "keys", Steps: []keyStep{{Ctrl: true, Key: "b"}}})
+	want.Rows = append(want.Rows, []macro{{Label: "Ctrl", Type: "modifier", Mod: "ctrl"}})
 	if _, err := s.save(want, ""); err != nil {
 		t.Fatal(err)
 	}
-	got, err = s.load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var list []macro
-	if err := json.Unmarshal(got, &list); err != nil {
-		t.Fatal(err)
-	}
-	if len(list) != 1 || list[0].Label != "^B" || list[0].Steps[0].Key != "b" {
-		t.Errorf("round trip mismatch: %+v", list)
+	l := readLayout(t, s)
+	if len(l.Rows) != 2 || len(l.Rows[0]) != 1 || l.Rows[0][0].Label != "^B" || l.Rows[0][0].Steps[0].Key != "b" ||
+		len(l.Rows[1]) != 1 || l.Rows[1][0].Mod != "ctrl" {
+		t.Errorf("round trip mismatch: %+v", l)
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("macros file should be 0600, got %v, %v", info, err)
 	}
 
-	if _, err := s.save(nil, ""); err != nil {
+	if _, err := s.save(layout{Rows: [][]macro{nil}}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ = s.load(); strings.TrimSpace(string(got)) != "[]" {
-		t.Errorf("saving nil should store an empty list, got %q", got)
+	if got, _ = s.load(); !strings.Contains(string(got), `"rows": [
+    []
+  ]`) {
+		t.Errorf("saving a nil row should store an empty row, got %q", got)
+	}
+}
+
+// A file written before rows existed is a flat list shown below the fixed
+// keys: it must come back as the default first row plus that list.
+func TestMacroStoreUpgradesFlatList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "macros.json")
+	old := `[{"label":"^B","type":"keys","steps":[{"ctrl":true,"key":"b"}]},{"label":"ls","type":"text","text":"ls"}]`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	defaults := `{"rows":[[{"label":"Esc","type":"keys","steps":[{"key":"Esc"}]}],[{"label":"x","type":"text","text":"x"}]]}`
+	s := &macroStore{path: path, defaults: []byte(defaults)}
+
+	l := readLayout(t, s)
+	if len(l.Rows) != 2 || len(l.Rows[0]) != 1 || l.Rows[0][0].Label != "Esc" ||
+		len(l.Rows[1]) != 2 || l.Rows[1][0].Label != "^B" || l.Rows[1][1].Text != "ls" {
+		t.Fatalf("upgraded layout = %+v", l)
+	}
+	if err := validateLayout(l); err != nil {
+		t.Errorf("upgraded layout is not valid: %v", err)
+	}
+
+	// The upgraded version is what a save must match, and the save writes the new format.
+	data, _ := s.load()
+	if _, err := s.save(l, etag(data)); err != nil {
+		t.Fatalf("save on top of the upgraded layout: %v", err)
+	}
+	if raw, _ := os.ReadFile(path); !strings.HasPrefix(string(raw), "{") {
+		t.Errorf("file not rewritten in the new format: %q", raw)
+	}
+
+	// A file that is neither format is served as it is.
+	if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.load(); string(got) != "not json" {
+		t.Errorf("unreadable file served as %q", got)
 	}
 }
 
@@ -116,8 +213,8 @@ func TestMacroStoreIgnoresPlantedTempFile(t *testing.T) {
 	if err := os.Symlink(victim, path+".tmp"); err != nil {
 		t.Fatal(err)
 	}
-	s := &macroStore{path: path, defaults: []byte(`[]`)}
-	if _, err := s.save([]macro{{Label: "a", Type: "text", Text: "a"}}, ""); err != nil {
+	s := &macroStore{path: path, defaults: []byte(`{"rows":[[]]}`)}
+	if _, err := s.save(oneRow(macro{Label: "a", Type: "text", Text: "a"}), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(victim); string(got) != "keep" {

@@ -105,11 +105,12 @@ var assert = {
   ok: function (v, msg) { if (!v) throw new Error(msg || 'expected a truthy value'); },
 };
 
-// fakeServer imitates /api/macros: GET returns the list and its version tag,
-// PUT honours If-Match (412 on a stale tag). Set down to fail every request,
-// or dropETag to leave out the ETag header as some proxies do.
-function fakeServer(list) {
-  var srv = { list: list, version: 1, down: false, dropETag: false, rejectWith: null, puts: [] };
+// fakeServer imitates /api/macros: GET returns the stored configuration
+// (data, { rows }) and its version tag, PUT honours If-Match (412 on a stale
+// tag). Set down to fail every request, or dropETag to leave out the ETag
+// header as some proxies do.
+function fakeServer(data) {
+  var srv = { data: data, version: 1, down: false, dropETag: false, rejectWith: null, puts: [] };
   srv.tag = function () { return '"v' + srv.version + '"'; };
   function respond(status, body, withTag) {
     var headers = {};
@@ -127,12 +128,12 @@ function fakeServer(list) {
   }
   srv.fetch = function (url, opts) {
     if (srv.down) return Promise.reject(new Error('network down'));
-    if (!opts || !opts.method || opts.method === 'GET') return respond(200, JSON.stringify(srv.list), true);
+    if (!opts || !opts.method || opts.method === 'GET') return respond(200, JSON.stringify(srv.data), true);
     srv.puts.push(opts);
     if (srv.rejectWith) return respond(400, srv.rejectWith, false);
     var ifMatch = opts.headers['If-Match'];
     if (ifMatch && ifMatch !== srv.tag()) return respond(412, 'changed elsewhere', false);
-    srv.list = JSON.parse(opts.body);
+    srv.data = JSON.parse(opts.body);
     srv.version++;
     return respond(200, '{"ok":true}', true);
   };

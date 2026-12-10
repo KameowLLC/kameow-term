@@ -7,9 +7,15 @@ files are in `internal/app/`.
 shell on a PTY for one browser connection. Starts on the first resize, ends
 when the shell exits or the connection closes.
 
-**Key button**: a user-defined button above the keyboard. Either a *key
-combo* (one or more key steps) or a *text* button (a snippet, optionally
-followed by Enter). Called `macro` in Go and in the `/api/macros` route.
+**Key button**: a user-defined button above the keyboard. One of: a *key
+combo* (one or more key steps), a *text* button (a snippet, optionally
+followed by Enter), a *modifier* button (a sticky Ctrl or Alt) or a
+*keyboard* button (shows or hides the on-screen keyboard). Called `macro` in
+Go and in the `/api/macros` route.
+
+**Key row**: one row of key buttons. There are 1 to 3 (`maxRows`), stored
+together as a *layout* (`layout`, `{"rows": [...]}`). The connection dot and
+the tool buttons (＋, ✎, ⚙) are not key buttons and cannot be removed.
 
 **Key step** (`keyStep`): one key press with optional Ctrl, Alt and Shift.
 The key is a *key name* from the server's vocabulary (`keyNames`) or one
@@ -19,13 +25,14 @@ printable character.
 rules the page needs: limits and key names. The server owns it; the page
 never keeps its own copy.
 
-**Stored list**: the key buttons saved on the server, shared by every device.
+**Stored list**: the key rows saved on the server, shared by every device.
 Its *version tag* (ETag, also sent as `X-Macros-ETag`) makes saves
 conditional, so a stale device cannot overwrite a newer list.
 
 **Stored list client** (`kameowStore`, `web/store.js`): the page's copy of
 the stored list and the rules for changing it: never save a list that failed
-to load, adopt a change only once saved, reload on conflict.
+to load, adopt a change only once saved, reload on conflict; and the row
+edits (move a button, add or remove a row) applied to it.
 
 **Proportional font** (`kameowFonts`, `web/fonts.js`): a terminal font in
 which a wide (Chinese, Japanese, Korean) character is exactly as wide as two
@@ -35,8 +42,8 @@ the fonts on the device and offers only these.
 **Input encoding** (`kameowInput`, `web/input.js`): turning key presses, key
 buttons and swipes into the bytes a terminal expects, as xterm sends them.
 
-**Sticky modifier**: the fixed-row Ctrl or Alt. Once armed it applies to the
-next typed character or key button, then releases.
+**Sticky modifier**: Ctrl or Alt armed by a modifier button. Once armed it
+applies to the next typed character or key button, then releases.
 
 **Admission** (`admission`, `admission.go`): the decision whether a request
 may reach kameow-term at all: the *client allowlist* if set, then *Access

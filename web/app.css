@@ -15,7 +15,7 @@ body { position:fixed; inset:0; }
 .key.pressed { filter:brightness(1.9); transform:scale(.93); }
 .key.on { background:var(--key-on); }
 .key.tool { background:transparent; color:var(--dim); border:1px dashed #3a4450; }
-body.editing #macros .macro { outline:1px dashed var(--key-on); }
+body.editing .macro { outline:1px dashed var(--key-on); }
 #dot { flex:0 0 auto; align-self:center; width:8px; height:8px; margin:0 4px; border-radius:50%; background:var(--danger); }
 #dot.ok { background:#30a46c; }
 
@@ -29,7 +29,7 @@ dialog input[type=text], dialog textarea, dialog select {
   color:var(--fg); font:inherit; font-size:16px; }
 dialog textarea { min-height:70px; font-family:ui-monospace, Menlo, monospace; }
 .seg { display:flex; gap:6px; }
-.seg button { flex:1; }
+.seg button { flex:1; padding:0 6px; }
 .step { display:flex; align-items:center; gap:6px; margin:6px 0; flex-wrap:wrap; }
 .step .mod { display:flex; align-items:center; gap:3px; font-size:14px; color:var(--fg); margin:0; }
 .step select { width:auto; flex:1 1 90px; }

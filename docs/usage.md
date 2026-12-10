@@ -80,15 +80,33 @@ file.
 
 ## Custom buttons
 
-- Tap **＋** to add a button and choose *Key combo* or *Text*.
+Every key above the keyboard is a button you can change, including Esc, Tab,
+Ctrl, Alt, the arrows and ⌨. They are laid out in one to three rows.
+
+- Tap **＋** to add a button and choose *Key combo*, *Text* or *Special key*.
 - A key combo is one or more steps; each step is Ctrl / Alt / Shift plus a
   character or a named key (Esc, Tab, arrows, Home, End, PgUp, PgDn, F1–F12, …).
-- Tap **✎** to enter edit mode, then tap a button to change, delete or move it.
-- **Ctrl** and **Alt** in the fixed row are sticky: tap one, type a key, and it
-  releases by itself.
+- A special key is a sticky **Ctrl** or **Alt** (tap it, type a key, and it
+  releases by itself) or **⌨**, which shows or hides the on-screen keyboard.
+- Tap **✎** to enter edit mode. Then:
+  - tap a button to change or delete it, move it left or right, or move it to
+    another row;
+  - tap **＋** at the end of a row to add a button to that row;
+  - tap **+ Row** to add a row (up to three), or **Remove row** to remove one.
+    Its buttons are kept: they move to the row above (or, for the first
+    row, to the start of the next one).
+- The connection dot and the **＋**, **✎** and **⚙** buttons are always there,
+  so no edit can lock you out of editing.
 - Tap **⚙** to open the settings.
 - On macOS desktops, hold Option while dragging to select text; Cmd+C and
   Cmd+V copy and paste.
+
+Buttons are stored on the server in the `-macros` file as
+`{"rows": [[...], ...]}`. A file from kameow-term 0.1.x, a plain list of
+buttons, is read as two rows: the keys that used to be fixed, then your
+buttons. It is rewritten in the new format the next time you save. A page
+that was open during the upgrade cannot load or save buttons until it is
+reloaded.
 
 ## Font
 

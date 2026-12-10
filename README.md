@@ -6,7 +6,7 @@ on-screen keyboard: `Ctrl+C`, `Esc`, key sequences, or whole commands. Nothing
 to install on the phone, and it works just as well from a desktop browser.
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="kameow-term on a phone: terminal, fixed keys and custom key buttons" width="320">
+  <img src="docs/screenshot.png" alt="kameow-term on a phone: terminal and rows of key buttons" width="320">
 </p>
 
 kameow-term listens on loopback only and is meant to sit behind an
@@ -21,7 +21,8 @@ token. Whoever gets in has a shell as the user running it, so read
   the browser.
 - **Key combos and sequences.** A button sends one combination (`Ctrl+C`), a
   sequence (`Esc` then `:wq`), or a text snippet with an optional Enter.
-- **Fixed helper keys.** Esc, Tab, sticky Ctrl and Alt, arrows.
+- **Every key is yours.** Esc, Tab, sticky Ctrl and Alt and the arrows are
+  buttons like any other: change, move or remove them, in one to three rows.
 - **Your shell, nothing else.** Each connection runs your login shell
   (`$SHELL -l`); a reload or dropped connection ends it.
 - **Touch scrolling.** Swipe to scroll back; programs that use the mouse get
