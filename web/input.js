@@ -55,9 +55,11 @@
   }
 
   // encodeButton encodes a key button. Armed sticky modifiers are added to
-  // the first step of a key button; text buttons ignore them.
+  // the first step of a key button; text buttons ignore them. Modifier and
+  // keyboard buttons send nothing: the page handles them.
   function encodeButton(button, mods, appCursor) {
     if (button.type === 'text') return button.text + (button.enter ? '\r' : '');
+    if (button.type !== 'keys') return '';
     return button.steps.map((s, i) => encodeKey(i === 0 && armed(mods)
       ? { ...s, ctrl: !!s.ctrl || !!mods.ctrl, alt: !!s.alt || !!mods.alt } : s, appCursor)).join('');
   }
@@ -73,6 +75,8 @@
 
   // autoLabel generates a button label that fits within maxLabel characters.
   function autoLabel(button, maxLabel, textFallback) {
+    if (button.type === 'modifier') return button.mod.charAt(0).toUpperCase() + button.mod.slice(1);
+    if (button.type === 'keyboard') return '\u2328';
     if (button.type === 'text') return clip(button.text, Math.min(13, maxLabel)) || textFallback;
     return clip(button.steps.map(stepLabel).join(' '), Math.min(24, maxLabel));
   }

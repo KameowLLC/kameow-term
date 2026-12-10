@@ -5,7 +5,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const schema = kameowSchema;
-  const { encodeKey, typed, encodeButton, autoLabel: makeLabel, createMouseEncoding, cellAt, keyFromInput, chunks } = kameowInput;
+  const { typed, encodeButton, autoLabel: makeLabel, createMouseEncoding, cellAt, keyFromInput, chunks } = kameowInput;
 
   // ---------- i18n: English by default, Traditional Chinese for zh browsers ----------
   const STRINGS = {
@@ -21,6 +21,13 @@
       stale: 'this button changed in the meantime; the list has been reloaded, please try again',
       signedOut: 'not signed in any more; reload the page to sign in again',
       lost: 'connection lost (code {code}); this is a new shell',
+      settings: 'Settings', font: 'Font', fontSystem: 'System',
+      fontHint: 'Only fonts in which a Chinese character is exactly two letters wide are listed.',
+      fontNone: 'No font on this device has Chinese characters exactly two letters wide; the terminal uses the system font.',
+      special: 'Special key', specialLabel: 'What the button does',
+      stickyCtrl: 'Ctrl (sticky: applies to the next key)', stickyAlt: 'Alt (sticky: applies to the next key)',
+      keyboardToggle: 'Show or hide the keyboard',
+      rowLabel: 'Row', rowN: 'Row {n}', addRow: '+ Row', removeRow: 'Remove row',
     },
     'zh-Hant': {
       addKey: '\u65b0\u589e\u6309\u9375', editKey: '\u7de8\u8f2f\u6309\u9375', keyCombo: '\u6309\u9375\u7d44\u5408', text: '\u6587\u5b57\u6307\u4ee4',
@@ -34,6 +41,13 @@
       stale: '\u9019\u500b\u6309\u9375\u525b\u525b\u88ab\u8b8a\u66f4\u904e\uff0c\u5df2\u91cd\u65b0\u8f09\u5165\uff0c\u8acb\u518d\u8a66\u4e00\u6b21',
       lost: '\u9023\u7dda\u4e2d\u65b7\uff08\u4ee3\u78bc {code}\uff09\uff0c\u9019\u662f\u65b0\u7684 shell',
       signedOut: '\u767b\u5165\u5df2\u5931\u6548\uff0c\u8acb\u91cd\u65b0\u6574\u7406\u9801\u9762\u4ee5\u91cd\u65b0\u767b\u5165',
+      settings: '\u8a2d\u5b9a', font: '\u5b57\u578b', fontSystem: '\u7cfb\u7d71\u9810\u8a2d',
+      fontHint: '\u53ea\u5217\u51fa\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\u3002',
+      fontNone: '\u9019\u53f0\u88dd\u7f6e\u4e0a\u6c92\u6709\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\uff0c\u7d42\u7aef\u6a5f\u4f7f\u7528\u7cfb\u7d71\u5b57\u578b\u3002',
+      special: '\u7279\u6b8a\u9375', specialLabel: '\u6309\u9215\u529f\u80fd',
+      stickyCtrl: 'Ctrl\uff08\u9396\u5b9a\uff1a\u5957\u7528\u5230\u4e0b\u4e00\u500b\u6309\u9375\uff09', stickyAlt: 'Alt\uff08\u9396\u5b9a\uff1a\u5957\u7528\u5230\u4e0b\u4e00\u500b\u6309\u9375\uff09',
+      keyboardToggle: '\u986f\u793a\u6216\u96b1\u85cf\u9375\u76e4',
+      rowLabel: '\u6392', rowN: '\u7b2c {n} \u6392', addRow: '\uff0b \u65b0\u589e\u4e00\u6392', removeRow: '\u79fb\u9664\u9019\u6392',
     },
   };
   const lang = /^zh\b/i.test(navigator.language || '') ? 'zh-Hant' : 'en';
@@ -44,16 +58,53 @@
   const autoLabel = (m) => makeLabel(m, schema.maxLabel, t('textFallback'));
 
   // ---------- terminal ----------
+  const FONT_SIZE = 14;
   const term = new Terminal({
-    fontSize: 14, cursorBlink: true, scrollback: 5000, allowProposedApi: true,
+    fontSize: FONT_SIZE, cursorBlink: true, scrollback: 5000, allowProposedApi: true,
     // macOS: when a program has the mouse, hold Option while dragging to select text, then Cmd+C.
     macOptionClickForcesSelection: true,
-    fontFamily: 'ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK TC", monospace',
+    fontFamily: kameowFonts.FALLBACK, // replaced once the fonts are measured (see below)
     theme: { background: '#101418', foreground: '#e6e9ee' },
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open($('term'));
+
+  // ---------- font: wide characters exactly two cells wide (fonts.js) ----------
+  const storage = (() => { try { return window.localStorage; } catch { return null; } })();
+  const measureCtx = document.createElement('canvas').getContext('2d');
+  const fontEnv = {
+    measure(family, text) {
+      measureCtx.font = `${FONT_SIZE}px ${family}`;
+      return measureCtx.measureText(text).width;
+    },
+    // A local() face that never settles must not hold up the font list.
+    async loadFace(name, source, descriptors) {
+      let face = null;
+      try {
+        face = new FontFace(name, source, descriptors);
+        document.fonts.add(face);
+        await Promise.race([face.load(), new Promise((_, fail) => setTimeout(fail, 3000))]);
+        return true;
+      } catch {
+        if (face) document.fonts.delete(face);
+        return false;
+      }
+    },
+  };
+  let fonts = []; // [{ name, family }] that are proportional on this device
+  let font = null; // the one in use; null means kameowFonts.FALLBACK
+  function applyFont(f) {
+    font = f;
+    term.options.fontFamily = f ? f.family : kameowFonts.FALLBACK;
+    layout();
+  }
+  const fontsReady = kameowFonts.findFonts(fontEnv)
+    .catch(() => [])
+    .then((found) => {
+      fonts = found;
+      applyFont(kameowFonts.choose(found, kameowFonts.saved(storage)));
+    });
 
   let ws = null;
   let retry = null;
@@ -126,11 +177,12 @@
   });
 
   // ---------- sticky modifiers ----------
+  // Armed by modifier buttons; the rows may hold any number of them, or none.
   const mods = { ctrl: false, alt: false };
-  const modBtns = {};
+  let modBtns = { ctrl: [], alt: [] }; // the modifier buttons on screen, rebuilt by renderRows
   function setMod(name, on) {
     mods[name] = on;
-    modBtns[name].classList.toggle('on', on);
+    for (const b of modBtns[name]) b.classList.toggle('on', on);
   }
   function clearMods() { setMod('ctrl', false); setMod('alt', false); }
 
@@ -142,11 +194,6 @@
   });
   term.onBinary(sendBinary);
   term.onResize(sendResize);
-
-  function pressKey(key) {
-    sendInput(encodeKey({ ctrl: mods.ctrl, alt: mods.alt, key }, term.modes.applicationCursorKeysMode));
-    clearMods();
-  }
 
   // ---------- buttons (must not steal focus, or the soft keyboard closes) ----------
   // Safari on iOS shows :active only when the page listens for touches.
@@ -172,42 +219,62 @@
     return b;
   }
 
-  const fixed = $('fixed');
-  fixed.append(dot);
-  fixed.append(makeKey('Esc', () => pressKey('Esc')));
-  fixed.append(makeKey('Tab', () => pressKey('Tab')));
-  modBtns.ctrl = makeKey('Ctrl', () => setMod('ctrl', !mods.ctrl));
-  modBtns.alt = makeKey('Alt', () => setMod('alt', !mods.alt));
-  fixed.append(modBtns.ctrl, modBtns.alt);
-  for (const [label, key] of [['\u2190', 'Left'], ['\u2193', 'Down'], ['\u2191', 'Up'], ['\u2192', 'Right']]) {
-    fixed.append(makeKey(label, () => pressKey(key)));
-  }
-  fixed.append(makeKey('\u2328', () => {
-    if (document.activeElement === term.textarea) term.blur(); else term.focus();
-  }));
-
-  // ---------- custom buttons (macros) ----------
+  // ---------- key buttons ----------
   const store = kameowStore.createButtonStore((url, opts) => fetch(url, opts));
   let editing = false;
 
-  // An armed Ctrl/Alt is added to the first key of a key button; either way it releases.
-  function runMacro(m) {
+  function toggleKeyboard() {
+    if (document.activeElement === term.textarea) term.blur(); else term.focus();
+  }
+
+  // runButton: an armed Ctrl/Alt is added to the first key of a key button;
+  // either way it releases.
+  function runButton(m) {
+    if (m.type === 'modifier') { setMod(m.mod, !mods[m.mod]); return; }
+    if (m.type === 'keyboard') { toggleKeyboard(); return; }
     sendInput(encodeButton(m, mods, term.modes.applicationCursorKeysMode));
     clearMods();
   }
 
-  function renderMacros() {
-    const row = $('macros');
-    row.textContent = '';
-    store.list.forEach((m, i) => {
-      row.append(makeKey(m.label || autoLabel(m), () => (editing ? openEditor(i) : runMacro(m)), 'macro'));
+  // renderRows draws the stored rows. The connection dot starts the first
+  // row. The tools (add, edit, settings) end the last row and are not
+  // stored, so no edit can take away the way to edit.
+  function renderRows() {
+    const box = $('rows');
+    box.textContent = '';
+    modBtns = { ctrl: [], alt: [] };
+    const rows = store.rows.length ? store.rows : [[]];
+    // Row changes apply to the rows as drawn; a reload in between makes them stale.
+    const rowEdit = (fn) => () => commit((rs) => (rs.length === rows.length ? fn(rs) : null));
+    rows.forEach((row, r) => {
+      const el = document.createElement('div');
+      el.className = 'row';
+      if (r === 0) el.append(dot);
+      row.forEach((m, i) => {
+        const b = makeKey(m.label || autoLabel(m), () => (editing ? openEditor({ row: r, index: i }, r) : runButton(m)), 'macro');
+        if (m.type === 'modifier' && modBtns[m.mod]) {
+          modBtns[m.mod].push(b);
+          b.classList.toggle('on', mods[m.mod]);
+        }
+        el.append(b);
+      });
+      const last = r === rows.length - 1;
+      if (editing || last) el.append(makeKey('\uff0b', () => openEditor(null, r), 'tool'));
+      if (editing && rows.length > 1) el.append(makeKey(t('removeRow'), rowEdit((rs) => kameowStore.removeRow(rs, r)), 'tool'));
+      if (last) {
+        if (editing && rows.length < schema.maxRows) el.append(makeKey(t('addRow'), rowEdit((rs) => kameowStore.addRow(rs, schema.maxRows)), 'tool'));
+        el.append(makeKey(editing ? t('done') : '\u270e', () => {
+          editing = !editing;
+          document.body.classList.toggle('editing', editing);
+          renderRows();
+        }, 'tool' + (editing ? ' on' : '')));
+        const gear = makeKey('\u2699\ufe0e', openSettings, 'tool');
+        gear.setAttribute('aria-label', t('settings'));
+        el.append(gear);
+      }
+      box.append(el);
     });
-    row.append(makeKey('\uff0b', () => openEditor(-1), 'tool'));
-    row.append(makeKey(editing ? t('done') : '\u270e', () => {
-      editing = !editing;
-      document.body.classList.toggle('editing', editing);
-      renderMacros();
-    }, 'tool' + (editing ? ' on' : '')));
+    layout(); // the number of rows sets the terminal's height
   }
 
   function report(msg) {
@@ -219,16 +286,16 @@
   async function loadMacros() {
     const wasLoaded = store.loaded;
     const r = await store.load();
-    // A failed reload keeps the list we have; only a first failure is worth a message.
+    // A failed reload keeps the rows we have; only a first failure is worth a message.
     if (!r.ok && !wasLoaded) report(`${t('loadFailed')}: ${r.error}`);
-    renderMacros();
+    renderRows();
   }
 
   // commit saves a change and reports the outcome. Returns true when saved.
   async function commit(update) {
     const r = await store.commit(update);
     if (r.status === 'busy') return false; // a double tap; the first one is still saving
-    renderMacros();
+    renderRows();
     if (r.status === 'saved') return true;
     if (r.status === 'conflict' || r.status === 'stale') {
       dlg.close();
@@ -241,33 +308,38 @@
 
   // ---------- editor ----------
   const dlg = $('editor');
-  let edIndex = -1;
+  let edPos = null; // { row, index } of the button being edited; null for a new one
+  let edRow = 0; // the row a new button goes to unless the Row menu says otherwise
   let edOriginal = null; // the button as it was when the editor opened (JSON)
-  // stillThere reports whether list still has, at edIndex, the button the
-  // editor was opened for; a background reload may have changed the list.
-  const stillThere = (list) => edIndex >= 0 && edIndex < list.length &&
-    JSON.stringify(list[edIndex]) === edOriginal;
-  let edType = 'keys';
+  let edType = 'keys'; // 'keys', 'text' or 'special' (a modifier or keyboard button)
   let edSteps = [];
 
-  function setType(t) {
-    edType = t;
-    $('paneKeys').hidden = t !== 'keys';
-    $('paneText').hidden = t !== 'text';
-    $('tabKeys').classList.toggle('primary', t === 'keys');
-    $('tabText').classList.toggle('primary', t === 'text');
+  const specialNames = { ctrl: 'stickyCtrl', alt: 'stickyAlt' };
+  schema.modifiers.forEach((mod) => $('edSpecial').add(new Option(t(specialNames[mod]) || mod, mod)));
+  $('edSpecial').add(new Option(t('keyboardToggle'), 'keyboard'));
+
+  function setType(type) {
+    edType = type;
+    for (const [pane, tab, name] of [['paneKeys', 'tabKeys', 'keys'], ['paneText', 'tabText', 'text'], ['paneSpecial', 'tabSpecial', 'special']]) {
+      $(pane).hidden = type !== name;
+      $(tab).classList.toggle('primary', type === name);
+    }
     updatePreview();
   }
 
   function draft() {
     if (edType === 'text') return { type: 'text', text: $('edText').value, enter: $('edEnter').checked };
+    if (edType === 'special') {
+      const v = $('edSpecial').value;
+      return v === 'keyboard' ? { type: 'keyboard' } : { type: 'modifier', mod: v };
+    }
     return { type: 'keys', steps: edSteps.filter((s) => s.key) };
   }
+  const isEmpty = (d) => (d.type === 'text' ? !d.text : d.type === 'keys' ? !d.steps.length : false);
 
   function updatePreview() {
     const d = draft();
-    const empty = d.type === 'text' ? !d.text : !d.steps.length;
-    $('preview').textContent = empty ? '' : t('preview') + autoLabel(d);
+    $('preview').textContent = isEmpty(d) ? '' : t('preview') + autoLabel(d);
   }
 
   function renderSteps() {
@@ -323,24 +395,34 @@
     $('addStep').hidden = edSteps.length >= schema.maxSteps;
   }
 
-  function openEditor(i) {
-    edIndex = i;
-    const m = i >= 0 ? store.list[i] : null;
+  // openEditor edits the button at pos, or adds one to row when pos is null.
+  function openEditor(pos, row) {
+    edPos = pos;
+    edRow = row;
+    const m = pos ? store.rows[pos.row][pos.index] : null;
     edOriginal = m ? JSON.stringify(m) : null;
     $('edTitle').textContent = m ? t('editKey') : t('addKey');
     edSteps = m && m.type === 'keys' ? m.steps.map((s) => ({ ...s })) : [{ ctrl: true, key: '' }];
     $('edText').value = m && m.type === 'text' ? m.text : '';
     $('edEnter').checked = m && m.type === 'text' ? !!m.enter : true;
+    $('edSpecial').value = m && m.type === 'modifier' ? m.mod : m && m.type === 'keyboard' ? 'keyboard' : schema.modifiers[0];
     $('edLabel').value = m && m.label !== autoLabel(m) ? m.label : '';
+    const rowSel = $('edRow');
+    rowSel.textContent = '';
+    store.rows.forEach((_, i) => rowSel.add(new Option(t('rowN').replace('{n}', i + 1), String(i))));
+    rowSel.value = String(row);
+    $('edRowWrap').hidden = store.rows.length < 2;
     for (const id of ['moveL', 'moveR', 'del']) $(id).hidden = !m;
     $('edError').textContent = '';
     renderSteps();
-    setType(m ? m.type : 'keys');
+    setType(!m ? 'keys' : m.type === 'keys' || m.type === 'text' ? m.type : 'special');
     dlg.showModal();
   }
 
   $('tabKeys').addEventListener('click', () => setType('keys'));
   $('tabText').addEventListener('click', () => setType('text'));
+  $('tabSpecial').addEventListener('click', () => setType('special'));
+  $('edSpecial').addEventListener('change', updatePreview);
   $('edText').addEventListener('input', updatePreview);
   $('addStep').addEventListener('click', () => {
     if (edSteps.length < schema.maxSteps) edSteps.push({ key: '' });
@@ -348,41 +430,68 @@
   });
   $('cancel').addEventListener('click', () => dlg.close());
 
+  // An edit applies only while the button is still where the editor found it.
+  const still = (rows) => !edPos || kameowStore.holds(rows, edPos, edOriginal);
+
   $('save').addEventListener('click', async () => {
     const d = draft();
-    if (d.type === 'text' ? !d.text : !d.steps.length) return;
+    if (isEmpty(d)) return;
     d.label = $('edLabel').value.trim() || autoLabel(d);
-    const ok = await commit((list) => {
-      if (edIndex < 0) { list.push(d); return list; }
-      if (!stillThere(list)) return null;
-      list[edIndex] = d;
-      return list;
-    });
+    const pos = edPos;
+    const row = $('edRow').value === '' ? edRow : Number($('edRow').value);
+    const ok = await commit((rows) => (still(rows) ? kameowStore.putButton(rows, pos, row, d) : null));
     if (ok) dlg.close();
   });
 
   $('del').addEventListener('click', async () => {
-    const ok = await commit((list) => {
-      if (!stillThere(list)) return null;
-      list.splice(edIndex, 1);
-      return list;
-    });
+    const pos = edPos;
+    const ok = await commit((rows) => (pos && still(rows) ? kameowStore.removeButton(rows, pos) : null));
     if (ok) dlg.close();
   });
 
+  // move swaps the button with its neighbour in the same row.
   async function move(delta) {
-    const j = edIndex + delta;
-    if (j < 0 || j >= store.list.length) return;
-    const i = edIndex;
-    const ok = await commit((list) => {
-      if (!stillThere(list) || j >= list.length) return null;
-      [list[i], list[j]] = [list[j], list[i]];
-      return list;
-    });
-    if (ok) edIndex = j;
+    const pos = edPos;
+    const row = pos && store.rows[pos.row];
+    if (!row || pos.index + delta < 0 || pos.index + delta >= row.length) return;
+    const ok = await commit((rows) => (still(rows) ? kameowStore.swapButtons(rows, pos, delta) : null));
+    if (ok) {
+      edPos = { row: pos.row, index: pos.index + delta };
+      edOriginal = JSON.stringify(store.rows[edPos.row][edPos.index]);
+    }
   }
   $('moveL').addEventListener('click', () => move(-1));
   $('moveR').addEventListener('click', () => move(1));
+
+  // ---------- settings ----------
+  const setDlg = $('settings');
+  const fontSel = $('fontSel');
+  const fontLabel = (f) => (f.name === kameowFonts.SYSTEM ? t('fontSystem') : f.name);
+  function previewFont() {
+    const f = fonts[fontSel.selectedIndex];
+    $('fontPreview').style.fontFamily = f ? f.family : kameowFonts.FALLBACK;
+  }
+  async function openSettings() {
+    await fontsReady;
+    fontSel.textContent = '';
+    fonts.forEach((f) => fontSel.add(new Option(fontLabel(f), f.name, false, f === font)));
+    fontSel.disabled = !fonts.length;
+    $('setSave').disabled = !fonts.length;
+    $('fontHint').textContent = t(fonts.length ? 'fontHint' : 'fontNone');
+    $('fontPreview').textContent = kameowFonts.SAMPLE;
+    previewFont();
+    setDlg.showModal();
+  }
+  fontSel.addEventListener('change', previewFont);
+  $('setCancel').addEventListener('click', () => setDlg.close());
+  $('setSave').addEventListener('click', () => {
+    const f = fonts[fontSel.selectedIndex];
+    if (f) {
+      kameowFonts.save(storage, f.name);
+      applyFont(f);
+    }
+    setDlg.close();
+  });
 
   // ---------- swipe to scroll ----------
   // Without mouse tracking, xterm.js scrolls its own scrollback on touch.

@@ -18,7 +18,8 @@ import (
 )
 
 const (
-	maxMacros     = 200
+	maxRows       = 3
+	maxMacros     = 200 // in all rows together
 	maxSteps      = 20
 	maxLabelRunes = 40
 	maxTextRunes  = 2000
@@ -38,6 +39,9 @@ var keyNames = []string{
 	"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
 }
 
+// modifierNames are the sticky modifiers a modifier button may arm.
+var modifierNames = []string{"ctrl", "alt"}
+
 // validKey reports whether a key step's key is a named key or one printable character.
 func validKey(k string) bool {
 	if slices.Contains(keyNames, k) {
@@ -50,19 +54,23 @@ func validKey(k string) bool {
 // buttonSchema is the part of the key button rules the front end needs. It
 // is served as /schema.js so the page never keeps its own copy of the limits.
 type buttonSchema struct {
+	MaxRows    int      `json:"maxRows"`
 	MaxButtons int      `json:"maxButtons"`
 	MaxSteps   int      `json:"maxSteps"`
 	MaxLabel   int      `json:"maxLabel"`
 	MaxText    int      `json:"maxText"`
 	KeyNames   []string `json:"keyNames"`
+	Modifiers  []string `json:"modifiers"`
 }
 
 var schema = buttonSchema{
+	MaxRows:    maxRows,
 	MaxButtons: maxMacros,
 	MaxSteps:   maxSteps,
 	MaxLabel:   maxLabelRunes,
 	MaxText:    maxTextRunes,
 	KeyNames:   keyNames,
+	Modifiers:  modifierNames,
 }
 
 // SchemaJS is the script served as /schema.js; it defines the global
@@ -96,47 +104,101 @@ type keyStep struct {
 	Key   string `json:"key"`
 }
 
-// macro is one custom button: either a sequence of key presses ("keys") or a
-// piece of text that is typed into the terminal ("text").
+// macro is one key button:
+//
+//   - "keys": a sequence of key presses (Steps);
+//   - "text": a piece of text typed into the terminal, then Enter if Enter is set;
+//   - "modifier": a sticky modifier (Mod, one of modifierNames) that applies
+//     to the next key;
+//   - "keyboard": shows or hides the on-screen keyboard.
 type macro struct {
 	Label string    `json:"label"`
 	Type  string    `json:"type"`
 	Steps []keyStep `json:"steps,omitempty"`
 	Text  string    `json:"text,omitempty"`
 	Enter bool      `json:"enter,omitempty"`
+	Mod   string    `json:"mod,omitempty"`
 }
 
-func validateMacros(list []macro) error {
-	if len(list) > maxMacros {
-		return fmt.Errorf("too many macros (max %d)", maxMacros)
+// layout is the stored key button configuration: 1 to maxRows rows of
+// buttons, shown top to bottom above the on-screen keyboard.
+type layout struct {
+	Rows [][]macro `json:"rows"`
+}
+
+func validateLayout(l layout) error {
+	if len(l.Rows) < 1 || len(l.Rows) > maxRows {
+		return fmt.Errorf("needs 1-%d rows of key buttons", maxRows)
 	}
-	for i, m := range list {
-		if utf8.RuneCountInString(m.Label) > maxLabelRunes {
-			return fmt.Errorf("macro %d: label too long", i)
-		}
-		switch m.Type {
-		case "text":
-			if m.Text == "" || utf8.RuneCountInString(m.Text) > maxTextRunes {
-				return fmt.Errorf("macro %d: text must be 1-%d characters", i, maxTextRunes)
+	n := 0
+	for _, row := range l.Rows {
+		n += len(row)
+	}
+	if n > maxMacros {
+		return fmt.Errorf("too many key buttons (max %d)", maxMacros)
+	}
+	for i, row := range l.Rows {
+		for j, m := range row {
+			if err := validateMacro(m); err != nil {
+				return fmt.Errorf("row %d, button %d: %w", i+1, j+1, err)
 			}
-		case "keys":
-			if len(m.Steps) < 1 || len(m.Steps) > maxSteps {
-				return fmt.Errorf("macro %d: needs 1-%d steps", i, maxSteps)
-			}
-			for j, s := range m.Steps {
-				if !validKey(s.Key) {
-					return fmt.Errorf("macro %d step %d: unknown key %q", i, j, s.Key)
-				}
-			}
-		default:
-			return fmt.Errorf("macro %d: unknown type %q", i, m.Type)
 		}
 	}
 	return nil
 }
 
-// macroStore keeps the button configuration in a JSON file. Until the user
-// saves for the first time, the built-in defaults are served.
+func validateMacro(m macro) error {
+	if utf8.RuneCountInString(m.Label) > maxLabelRunes {
+		return errors.New("label too long")
+	}
+	if m.Mod != "" && m.Type != "modifier" {
+		return errors.New("only a modifier button has a modifier")
+	}
+	switch m.Type {
+	case "text":
+		if m.Text == "" || utf8.RuneCountInString(m.Text) > maxTextRunes {
+			return fmt.Errorf("text must be 1-%d characters", maxTextRunes)
+		}
+	case "keys":
+		if len(m.Steps) < 1 || len(m.Steps) > maxSteps {
+			return fmt.Errorf("needs 1-%d steps", maxSteps)
+		}
+		for j, s := range m.Steps {
+			if !validKey(s.Key) {
+				return fmt.Errorf("step %d: unknown key %q", j+1, s.Key)
+			}
+		}
+	case "modifier", "keyboard":
+		if len(m.Steps) > 0 || m.Text != "" || m.Enter {
+			return fmt.Errorf("a %s button has no keys or text", m.Type)
+		}
+		if m.Type == "modifier" && !slices.Contains(modifierNames, m.Mod) {
+			return fmt.Errorf("unknown modifier %q", m.Mod)
+		}
+	default:
+		return fmt.Errorf("unknown type %q", m.Type)
+	}
+	return nil
+}
+
+// marshalLayout is the stored form of l; a missing row is stored as an empty one.
+func marshalLayout(l layout) ([]byte, error) {
+	rows := make([][]macro, len(l.Rows))
+	for i, row := range l.Rows {
+		rows[i] = row
+		if rows[i] == nil {
+			rows[i] = []macro{}
+		}
+	}
+	data, err := json.MarshalIndent(layout{Rows: rows}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+// macroStore keeps the button configuration (a layout) in a JSON file.
+// Until the user saves for the first time, the built-in defaults are served.
 type macroStore struct {
 	mu       sync.Mutex
 	path     string
@@ -154,21 +216,41 @@ func (s *macroStore) loadLocked() ([]byte, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return s.defaults, nil
 	}
-	return data, err
+	if err != nil {
+		return nil, err
+	}
+	return s.upgrade(data), nil
 }
 
-// save stores list and returns the new ETag. When ifMatch is not empty it
+// upgrade converts a file written before rows existed: a flat list of the
+// buttons shown below a fixed key row. It becomes the default first row
+// (the old fixed keys) followed by that list, so no button is lost. The
+// file itself is rewritten by the next save; anything else is returned as
+// it is.
+func (s *macroStore) upgrade(data []byte) []byte {
+	var old []macro
+	if json.Unmarshal(data, &old) != nil {
+		return data
+	}
+	var def layout
+	if json.Unmarshal(s.defaults, &def) != nil || len(def.Rows) == 0 {
+		return data
+	}
+	out, err := marshalLayout(layout{Rows: [][]macro{def.Rows[0], old}})
+	if err != nil {
+		return data
+	}
+	return out
+}
+
+// save stores l and returns the new ETag. When ifMatch is not empty it
 // must equal the ETag of the stored configuration, or errMacrosChanged is
 // returned and nothing is written.
-func (s *macroStore) save(list []macro, ifMatch string) (string, error) {
-	if list == nil {
-		list = []macro{}
-	}
-	data, err := json.MarshalIndent(list, "", "  ")
+func (s *macroStore) save(l layout, ifMatch string) (string, error) {
+	data, err := marshalLayout(l)
 	if err != nil {
 		return "", err
 	}
-	data = append(data, '\n')
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ifMatch != "" {

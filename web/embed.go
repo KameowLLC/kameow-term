@@ -7,5 +7,5 @@ import "embed"
 
 // FS contains the files served to the browser, at the root of the file system.
 //
-//go:embed index.html login.html login.js app.css app.js input.js store.js macros.default.json vendor
+//go:embed index.html login.html login.js app.css app.js input.js store.js fonts.js macros.default.json vendor
 var FS embed.FS

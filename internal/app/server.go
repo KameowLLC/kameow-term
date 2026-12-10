@@ -42,7 +42,7 @@ func (s *server) handler() http.Handler {
 	// /api/session answers 204 to an admitted request; the page uses it to
 	// tell a lost sign-in from a lost connection.
 	mux.HandleFunc("GET /api/session", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	for _, f := range []string{"/app.js", "/app.css", "/input.js", "/store.js", "/login.js"} {
+	for _, f := range []string{"/app.js", "/app.css", "/input.js", "/store.js", "/fonts.js", "/login.js"} {
 		mux.Handle("GET "+f, static)
 	}
 	mux.HandleFunc("GET /schema.js", serveSchema)
@@ -119,8 +119,8 @@ func (s *server) putMacros(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	var list []macro
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMacrosBytes)).Decode(&list); err != nil {
+	var raw json.RawMessage
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMacrosBytes)).Decode(&raw); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			http.Error(w, "key button configuration is too large", http.StatusRequestEntityTooLarge)
@@ -129,13 +129,23 @@ func (s *server) putMacros(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
-	if err := validateMacros(list); err != nil {
+	// A page loaded before rows existed sends a flat list.
+	if len(raw) > 0 && raw[0] == '[' {
+		http.Error(w, "the key button format has changed; reload the page", http.StatusBadRequest)
+		return
+	}
+	var l layout
+	if err := json.Unmarshal(raw, &l); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if err := validateLayout(l); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	// If-Match carries the ETag the client last loaded. A mismatch means
 	// another device saved in between, and saving now would discard its edit.
-	tag, err := s.macros.save(list, r.Header.Get("If-Match"))
+	tag, err := s.macros.save(l, r.Header.Get("If-Match"))
 	if errors.Is(err, errMacrosChanged) {
 		http.Error(w, "key buttons were changed elsewhere", http.StatusPreconditionFailed)
 		return

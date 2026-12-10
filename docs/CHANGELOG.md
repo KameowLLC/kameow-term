@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Every key above the keyboard can be changed, moved or removed, including
+  Esc, Tab, Ctrl, Alt, the arrows and the keyboard toggle; they are now
+  ordinary key buttons. New *Special key* buttons: sticky Ctrl, sticky Alt
+  and show/hide keyboard.
+- Key buttons are laid out in one to three rows. In edit mode, each row has
+  its own **＋**, rows can be added and removed (a removed row's buttons are
+  kept), and the editor moves a button to another row.
+- A settings dialog (**⚙** in the key button row) with a font menu. It lists
+  only the fonts on the device in which a Chinese character is exactly two
+  Latin characters wide. The choice is kept per device.
+
+### Changed
+
+- The `-macros` file now holds rows: `{"rows": [[...], ...]}`. A file from
+  0.1.x is read as two rows (the former fixed keys, then its buttons) and
+  rewritten on the next save. A page left open across the upgrade must be
+  reloaded before it can load or save buttons.
+
+### Fixed
+
+- Chinese characters no longer have gaps between them: with a Latin-only
+  font, the system Chinese font is resized to fill exactly two terminal cells.
+
 ## [0.1.1] - 2026-12-09
 
 ### Changed

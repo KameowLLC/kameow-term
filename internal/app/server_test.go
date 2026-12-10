@@ -46,6 +46,7 @@ func TestStaticRoutes(t *testing.T) {
 		"/app.css":             200,
 		"/input.js":            200,
 		"/store.js":            200,
+		"/fonts.js":            200,
 		"/schema.js":           200,
 		"/vendor/xterm.js":     200,
 		"/vendor/xterm.css":    200,
@@ -79,7 +80,7 @@ func TestSecurityHeaders(t *testing.T) {
 func TestMacrosAPI(t *testing.T) {
 	ts, _ := newTestServer(t)
 	url := ts.URL + "/api/macros"
-	good := `[{"label":"^B","type":"keys","steps":[{"ctrl":true,"key":"b"}]}]`
+	good := `{"rows":[[{"label":"^B","type":"keys","steps":[{"ctrl":true,"key":"b"}]}],[{"label":"Ctrl","type":"modifier","mod":"ctrl"}]]}`
 
 	for _, c := range []struct {
 		name, origin, body string
@@ -88,8 +89,11 @@ func TestMacrosAPI(t *testing.T) {
 		{"no origin", "", good, 403},
 		{"foreign origin", "https://evil.example", good, 403},
 		{"bad json", ts.URL, "{", 400},
-		{"bad type", ts.URL, `[{"label":"x","type":"zzz"}]`, 400},
-		{"empty keys", ts.URL, `[{"label":"x","type":"keys","steps":[]}]`, 400},
+		{"bad type", ts.URL, `{"rows":[[{"label":"x","type":"zzz"}]]}`, 400},
+		{"empty keys", ts.URL, `{"rows":[[{"label":"x","type":"keys","steps":[]}]]}`, 400},
+		{"no rows", ts.URL, `{"rows":[]}`, 400},
+		{"four rows", ts.URL, `{"rows":[[],[],[],[]]}`, 400},
+		{"flat list from an old page", ts.URL, `[{"label":"^B","type":"keys","steps":[{"ctrl":true,"key":"b"}]}]`, 400},
 		{"good", ts.URL, good, 200},
 	} {
 		if got := status(t, "PUT", url, c.origin, c.body); got != c.want {
@@ -102,12 +106,12 @@ func TestMacrosAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var list []macro
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+	var l layout
+	if err := json.NewDecoder(resp.Body).Decode(&l); err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].Label != "^B" || !list[0].Steps[0].Ctrl {
-		t.Errorf("unexpected macros after save: %+v", list)
+	if len(l.Rows) != 2 || l.Rows[0][0].Label != "^B" || !l.Rows[0][0].Steps[0].Ctrl || l.Rows[1][0].Mod != "ctrl" {
+		t.Errorf("unexpected layout after save: %+v", l)
 	}
 }
 
@@ -192,7 +196,7 @@ func TestHostGuardBlocksDNSRebinding(t *testing.T) {
 	ts := httptest.NewServer(srv.handler())
 	t.Cleanup(ts.Close)
 	port := ts.URL[strings.LastIndex(ts.URL, ":"):]
-	body := `[]`
+	body := `{"rows":[[]]}`
 
 	for _, c := range []struct {
 		host string
@@ -240,8 +244,8 @@ func TestMacrosConcurrentEdits(t *testing.T) {
 	withTag := func(tag string) map[string]string {
 		return map[string]string{"Origin": ts.URL, "If-Match": tag}
 	}
-	a := `[{"label":"a","type":"text","text":"a"}]`
-	b := `[{"label":"b","type":"text","text":"b"}]`
+	a := `{"rows":[[{"label":"a","type":"text","text":"a"}]]}`
+	b := `{"rows":[[{"label":"b","type":"text","text":"b"}]]}`
 
 	tag0 := request(t, "GET", url, "", nil, "").Header.Get("ETag")
 	if tag0 == "" {
@@ -277,24 +281,25 @@ func TestMacrosConcurrentEdits(t *testing.T) {
 
 func TestMacrosTooLarge(t *testing.T) {
 	ts, _ := newTestServer(t)
-	body := `[{"label":"x","type":"text","text":"` + strings.Repeat("x", maxMacrosBytes) + `"}]`
+	body := `{"rows":[[{"label":"x","type":"text","text":"` + strings.Repeat("x", maxMacrosBytes) + `"}]]}`
 	if got := status(t, "PUT", ts.URL+"/api/macros", ts.URL, body); got != http.StatusRequestEntityTooLarge {
 		t.Errorf("oversized PUT = %d, want 413", got)
 	}
 }
 
-// The largest list validateMacros accepts must fit in the request limit.
+// The largest layout validateLayout accepts must fit in the request limit.
 func TestMacrosLimitFitsLargestValidList(t *testing.T) {
 	text := strings.Repeat("\x01", maxTextRunes) // escaped as \u0001: the worst case
 	label := strings.Repeat("\x01", maxLabelRunes)
-	list := make([]macro, maxMacros)
-	for i := range list {
-		list[i] = macro{Label: label, Type: "text", Text: text, Enter: true}
+	l := layout{Rows: make([][]macro, maxRows)}
+	for i := 0; i < maxMacros; i++ {
+		r := i % maxRows
+		l.Rows[r] = append(l.Rows[r], macro{Label: label, Type: "text", Text: text, Enter: true})
 	}
-	if err := validateMacros(list); err != nil {
+	if err := validateLayout(l); err != nil {
 		t.Fatal(err)
 	}
-	data, err := json.Marshal(list)
+	data, err := json.Marshal(l)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +332,7 @@ func TestMacrosVersionHeader(t *testing.T) {
 		t.Fatalf("X-Macros-ETag %q, ETag %q; want equal and set", tag, resp.Header.Get("ETag"))
 	}
 	hdr := map[string]string{"Origin": ts.URL, "If-Match": tag}
-	resp = request(t, "PUT", ts.URL+"/api/macros", "", hdr, `[]`)
+	resp = request(t, "PUT", ts.URL+"/api/macros", "", hdr, `{"rows":[[]]}`)
 	if resp.StatusCode != 200 || resp.Header.Get("X-Macros-ETag") == "" {
 		t.Errorf("PUT = %d with X-Macros-ETag %q", resp.StatusCode, resp.Header.Get("X-Macros-ETag"))
 	}
@@ -367,7 +372,8 @@ func TestSchemaScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.MaxSteps != maxSteps || got.MaxLabel != maxLabelRunes || got.MaxText != maxTextRunes ||
-		got.MaxButtons != maxMacros || len(got.KeyNames) != len(keyNames) {
+		got.MaxButtons != maxMacros || len(got.KeyNames) != len(keyNames) ||
+		got.MaxRows != maxRows || len(got.Modifiers) != len(modifierNames) {
 		t.Errorf("schema.js does not match the server limits: %+v", got)
 	}
 }

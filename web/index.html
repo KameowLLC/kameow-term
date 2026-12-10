@@ -14,10 +14,7 @@
 <body>
 <div id="app">
   <div id="term"></div>
-  <div id="bars">
-    <div class="row" id="fixed"></div>
-    <div class="row" id="macros"></div>
-  </div>
+  <div id="bars"><div id="rows"></div></div>
 </div>
 
 <dialog id="editor">
@@ -26,6 +23,7 @@
   <div class="seg">
     <button type="button" class="btn" id="tabKeys" data-i18n="keyCombo">Key combo</button>
     <button type="button" class="btn" id="tabText" data-i18n="text">Text</button>
+    <button type="button" class="btn" id="tabSpecial" data-i18n="special">Special key</button>
   </div>
 
   <div id="paneKeys">
@@ -40,8 +38,17 @@
     <label class="check"><input type="checkbox" id="edEnter" checked> <span data-i18n="autoEnter">Press Enter after sending</span></label>
   </div>
 
+  <div id="paneSpecial" hidden>
+    <label for="edSpecial" data-i18n="specialLabel">What the button does</label>
+    <select id="edSpecial"></select>
+  </div>
+
   <label for="edLabel" data-i18n="nameLabel">Button label (leave empty to generate one)</label>
   <input type="text" id="edLabel" autocapitalize="off" autocorrect="off">
+  <div id="edRowWrap">
+    <label for="edRow" data-i18n="rowLabel">Row</label>
+    <select id="edRow"></select>
+  </div>
   <div id="preview"></div>
   <div id="edError" role="alert"></div>
 
@@ -58,11 +65,25 @@
   </div>
 </dialog>
 
+<dialog id="settings">
+  <h2 data-i18n="settings">Settings</h2>
+  <label for="fontSel" data-i18n="font">Font</label>
+  <select id="fontSel"></select>
+  <pre id="fontPreview"></pre>
+  <p class="hint" id="fontHint"></p>
+  <div class="actions">
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="setCancel" data-i18n="cancel">Cancel</button>
+    <button type="button" class="btn primary" id="setSave" data-i18n="save">Save</button>
+  </div>
+</dialog>
+
 <script src="/vendor/xterm.js"></script>
 <script src="/vendor/addon-fit.js"></script>
 <script src="/schema.js"></script>
 <script src="/input.js"></script>
 <script src="/store.js"></script>
+<script src="/fonts.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
