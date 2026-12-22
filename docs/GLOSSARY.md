@@ -41,6 +41,10 @@ fills its two cells without a gap. The page measures the fonts on the device
 and offers only these, besides the system font. Japanese kana and Korean are
 not measured and may still have gaps.
 
+**Interface language** (`kameowLang`, `web/lang.js`): the language of the
+page's own texts, English or Traditional Chinese: the user's choice on this
+device or, when that is *Automatic*, the browser's first language.
+
 **Input encoding** (`kameowInput`, `web/input.js`): turning key presses, key
 buttons and swipes into the bytes a terminal expects, as xterm sends them.
 
