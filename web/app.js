@@ -1,7 +1,8 @@
-// The page: terminal, key rows, the button editor and the settings. Input
-// encoding lives in input.js, the stored list client in store.js, the choice
-// of font and language in fonts.js and lang.js, and the key button rules
-// (limits, key names) come from the server as schema.js.
+// The page: terminal, key rows, the button editor, the settings and the copy
+// view. Input encoding lives in input.js, the stored list client in store.js,
+// the choice of font and language in fonts.js and lang.js, the text to copy in
+// copy.js, and the key button rules (limits, key names) come from the server
+// as schema.js.
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -33,6 +34,10 @@
       stickyCtrl: 'Ctrl (sticky: applies to the next key)', stickyAlt: 'Alt (sticky: applies to the next key)',
       keyboardToggle: 'Show or hide the keyboard',
       rowLabel: 'Row', rowN: 'Row {n}', addRow: '+ Row', removeRow: 'Remove row',
+      copy: 'Copy', copyTitle: 'Copy text', copyAll: 'Copy all', close: 'Close',
+      copyHint: 'Select text (on a touch screen, hold your finger on it), then tap Copy.',
+      copyNone: 'No text is selected.', copied: 'Copied ({n} characters).',
+      copyFailed: 'The browser did not allow copying. Select the text and use the browser\'s own Copy command.',
     },
     'zh-Hant': {
       addKey: '\u65b0\u589e\u6309\u9375', editKey: '\u7de8\u8f2f\u6309\u9375', keyCombo: '\u6309\u9375\u7d44\u5408', text: '\u6587\u5b57\u6307\u4ee4',
@@ -53,6 +58,10 @@
       special: '\u7279\u6b8a\u9375', specialLabel: '\u6309\u9215\u529f\u80fd',
       stickyCtrl: 'Ctrl\uff08\u9396\u5b9a\uff1a\u5957\u7528\u5230\u4e0b\u4e00\u500b\u6309\u9375\uff09', stickyAlt: 'Alt\uff08\u9396\u5b9a\uff1a\u5957\u7528\u5230\u4e0b\u4e00\u500b\u6309\u9375\uff09',
       keyboardToggle: '\u986f\u793a\u6216\u96b1\u85cf\u9375\u76e4',
+      copy: '\u8907\u88fd', copyTitle: '\u8907\u88fd\u6587\u5b57', copyAll: '\u5168\u90e8\u8907\u88fd', close: '\u95dc\u9589',
+      copyHint: '\u5148\u9078\u53d6\u6587\u5b57\uff08\u89f8\u63a7\u87a2\u5e55\u8acb\u9577\u6309\u6587\u5b57\uff09\uff0c\u518d\u6309\u300c\u8907\u88fd\u300d\u3002',
+      copyNone: '\u6c92\u6709\u9078\u53d6\u6587\u5b57\u3002', copied: '\u5df2\u8907\u88fd\uff08{n} \u500b\u5b57\u5143\uff09\u3002',
+      copyFailed: '\u700f\u89bd\u5668\u4e0d\u5141\u8a31\u8907\u88fd\u3002\u8acb\u9078\u53d6\u6587\u5b57\u5f8c\uff0c\u6539\u7528\u700f\u89bd\u5668\u9078\u55ae\u88e1\u7684\u300c\u8907\u88fd\u300d\u3002',
       rowLabel: '\u6392', rowN: '\u7b2c {n} \u6392', addRow: '\uff0b \u65b0\u589e\u4e00\u6392', removeRow: '\u79fb\u9664\u9019\u6392',
     },
   };
@@ -261,9 +270,9 @@
   }
 
   // renderRows draws the stored rows (or the fallback row while there are
-  // none). The connection dot starts the first row. The tools (add, edit,
-  // settings) end the last row and are not stored, so no edit can take away
-  // the way to edit.
+  // none). The connection dot starts the first row. The tools (copy, add,
+  // edit, settings) end the last row and are not stored, so no edit can take
+  // away the way to edit.
   function renderRows() {
     const box = $('rows');
     const scrolled = [...box.children].map((el) => el.scrollLeft);
@@ -286,6 +295,7 @@
         el.append(b);
       });
       const last = r === rows.length - 1;
+      if (last && !editing) el.append(makeKey(t('copy'), openCopy, 'tool'));
       if (editing || last) el.append(makeKey('\uff0b', () => openEditor(null, r), 'tool'));
       if (editing && rows.length > 1) el.append(makeKey(t('removeRow'), rowEdit((rs) => kameowStore.removeRow(rs, r)), 'tool'));
       if (last) {
@@ -529,6 +539,80 @@
     }
     setDlg.close();
   });
+
+  // ---------- copy view (copy.js) ----------
+  // The terminal's text as it is now, scrollback included, as page text: a
+  // touch screen can select that, while in the terminal a swipe scrolls.
+  const copyDlg = $('copy');
+  const copyPre = $('copyText');
+
+  function copyStatus(msg, failed) {
+    $('copyStatus').textContent = msg;
+    $('copyStatus').classList.toggle('error', !!failed);
+  }
+  const showCopied = (text) => copyStatus(t('copied').replace('{n}', [...text].length));
+
+  function openCopy() {
+    const { text, at } = kameowCopy.bufferText(term.buffer.active);
+    const mark = document.createElement('span'); // where the view opens
+    copyPre.replaceChildren(text.slice(0, at), mark, text.slice(at));
+    copyPre.style.fontFamily = term.options.fontFamily;
+    copyStatus(t('copyHint'));
+    copyDlg.showModal();
+    copyPre.scrollTop = mark.offsetTop - copyPre.offsetTop;
+  }
+
+  function allText() {
+    const r = document.createRange();
+    r.selectNodeContents(copyPre);
+    return r;
+  }
+  // selectedText returns the part of the selection inside the text, or null.
+  function selectedText() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || !sel.getRangeAt(0).intersectsNode(copyPre)) return null;
+    const r = sel.getRangeAt(0).cloneRange();
+    const all = allText();
+    if (r.compareBoundaryPoints(Range.START_TO_START, all) < 0) r.setStart(all.startContainer, all.startOffset);
+    if (r.compareBoundaryPoints(Range.END_TO_END, all) > 0) r.setEnd(all.endContainer, all.endOffset);
+    return r.toString() ? r : null;
+  }
+
+  async function copyRange(r) {
+    const text = r ? r.toString() : '';
+    if (!text) { copyStatus(t('copyNone'), true); return; }
+    const clip = navigator.clipboard;
+    const ok = await kameowCopy.copyText(text, {
+      write: clip && clip.writeText ? (s) => clip.writeText(s) : null,
+      legacy() {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        return document.execCommand('copy'); // fires the copy event below
+      },
+    });
+    if (ok) showCopied(text); else copyStatus(t('copyFailed'), true);
+  }
+
+  // The browser's own Copy command, and execCommand above: plain text only,
+  // without the colors of the page.
+  copyDlg.addEventListener('copy', (e) => {
+    const r = selectedText();
+    if (!r || !e.clipboardData) return;
+    e.clipboardData.setData('text/plain', r.toString());
+    e.preventDefault();
+    showCopied(r.toString());
+  });
+
+  // A tap on a button can clear the selection before the click arrives (iOS),
+  // so it is read when the finger goes down.
+  let pressed = null;
+  $('copySel').addEventListener('pointerdown', () => { pressed = selectedText(); });
+  $('copySel').addEventListener('click', () => { copyRange(pressed || selectedText()); pressed = null; });
+  $('copyAll').addEventListener('click', () => copyRange(allText()));
+  for (const id of ['copySel', 'copyAll']) $(id).addEventListener('mousedown', (e) => e.preventDefault());
+  $('copyClose').addEventListener('click', () => copyDlg.close());
+  copyDlg.addEventListener('close', () => { copyPre.textContent = ''; });
 
   // ---------- swipe to scroll ----------
   // Without mouse tracking, xterm.js scrolls its own scrollback on touch.

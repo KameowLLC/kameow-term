@@ -80,6 +80,18 @@
   </div>
 </dialog>
 
+<dialog id="copy">
+  <h2 id="copyTitle" data-i18n="copyTitle">Copy text</h2>
+  <pre id="copyText" tabindex="0" role="region" aria-labelledby="copyTitle"></pre>
+  <p class="hint" id="copyStatus" role="status"></p>
+  <div class="actions">
+    <button type="button" class="btn" id="copyClose" data-i18n="close">Close</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn" id="copyAll" data-i18n="copyAll">Copy all</button>
+    <button type="button" class="btn primary" id="copySel" data-i18n="copy">Copy</button>
+  </div>
+</dialog>
+
 <script src="/vendor/xterm.js"></script>
 <script src="/vendor/addon-fit.js"></script>
 <script src="/schema.js"></script>
@@ -87,6 +99,7 @@
 <script src="/store.js"></script>
 <script src="/fonts.js"></script>
 <script src="/lang.js"></script>
+<script src="/copy.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

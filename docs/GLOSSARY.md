@@ -15,7 +15,7 @@ Go and in the `/api/macros` route.
 
 **Key row**: one row of key buttons. There are 1 to 3 (`maxRows`), stored
 together as a *layout* (`layout`, `{"rows": [...]}`). The connection dot and
-the tool buttons (＋, ✎, ⚙) are not key buttons and cannot be removed.
+the tool buttons (Copy, ＋, ✎, ⚙) are not key buttons and cannot be removed.
 
 **Key step** (`keyStep`): one key press with optional Ctrl, Alt and Shift.
 The key is a *key name* from the server's vocabulary (`keyNames`) or one
@@ -44,6 +44,11 @@ not measured and may still have gaps.
 **Interface language** (`kameowLang`, `web/lang.js`): the language of the
 page's own texts, English or Traditional Chinese: the user's choice on this
 device or, when that is *Automatic*, the browser's first language.
+
+**Copy view** (`kameowCopy`, `web/copy.js`): the terminal's text, scrollback
+included, shown as ordinary page text so that a touch screen can select it.
+It is a snapshot from when it was opened. Of a full-screen program it holds
+only the screen.
 
 **Input encoding** (`kameowInput`, `web/input.js`): turning key presses, key
 buttons and swipes into the bytes a terminal expects, as xterm sends them.

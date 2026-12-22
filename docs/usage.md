@@ -99,8 +99,6 @@ Ctrl, Alt, the arrows and ⌨. They are laid out in one to three rows.
   so no edit can lock you out of editing.
 - Tap **⚙** to open the settings: the [language](#language) and the
   [font](#font).
-- On macOS desktops, hold Option while dragging to select text; Cmd+C and
-  Cmd+V copy and paste.
 
 Buttons are stored on the server in the `-macros` file as
 `{"rows": [[...], ...]}`. A file from kameow-term 0.1.x, a plain list of
@@ -112,6 +110,30 @@ reloaded.
 If you edit the file by hand and make a mistake, the page says which button is
 wrong and shows only the default first row until the file is fixed. It does not
 overwrite the file.
+
+## Copying text
+
+Tap **Copy**, after your last key button. It opens the terminal's text, as it
+is at that moment, in a window where the browser can select it. On a touch
+screen, hold your finger on a word, drag the handles, then tap **Copy**.
+**Copy all** takes everything. The page says whether it worked.
+
+- The scrollback is included, up to 5000 lines. The window opens where the
+  terminal is scrolled to.
+- A line the terminal wrapped is copied as one line. Lines that a program
+  breaks itself, as tmux and editors do, stay broken.
+- While a full-screen program such as vim, less or tmux runs, only its screen
+  can be copied.
+- Over plain HTTP from another device, browsers turn off their clipboard
+  function, and kameow-term copies in an older way. If the browser refuses
+  that too, select the text and use the browser's own Copy command.
+
+On a desktop you can also drag over the terminal to select text; on macOS,
+hold Option while dragging if a program uses the mouse. Cmd+C and Cmd+V copy
+and paste.
+
+Nothing is copied unless you ask for it: programs in the terminal cannot write
+to your clipboard (OSC 52 is not supported).
 
 ## Language
 

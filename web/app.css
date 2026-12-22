@@ -50,6 +50,15 @@ dialog textarea { min-height:70px; font-family:ui-monospace, Menlo, monospace; }
 #edError:empty { display:none; }
 #fontPreview { margin:10px 0 0; padding:8px; border-radius:6px; background:var(--bg); font-size:14px; line-height:1.3; overflow-x:auto; }
 .hint { margin:8px 0 0; font-size:13px; color:var(--dim); line-height:1.5; }
+/* As wide as a phone allows and in small type, so a full terminal row still
+   fits on one line. Only the text can be selected, not the labels around it. */
+#copy { width:min(98vw, 900px); max-width:none; height:88vh; padding:12px; user-select:none; -webkit-user-select:none; }
+#copy[open] { display:flex; flex-direction:column; }
+#copyText { flex:1; min-height:0; margin:0; padding:6px; border-radius:6px; background:var(--bg); font-size:12px; line-height:1.4;
+  white-space:pre-wrap; overflow-wrap:anywhere; overflow-y:auto; overscroll-behavior:contain; user-select:text; -webkit-user-select:text; }
+#copyStatus { min-height:3em; } /* two lines, so a shorter message does not move the text */
+#copyStatus.error { color:var(--danger); }
+#copy .actions { margin-top:10px; }
 body.login { position:static; display:flex; align-items:center; justify-content:center; min-height:100%; overflow:auto; padding:16px; }
 .login-box { width:min(100%, 380px); background:var(--bar); border-radius:12px; padding:20px; display:flex; flex-direction:column; gap:10px; }
 .login-box h1 { margin:0 0 6px; font-size:20px; }

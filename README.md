@@ -27,6 +27,8 @@ token. Whoever gets in has a shell as the user running it, so read
   (`$SHELL -l`); a reload or dropped connection ends it.
 - **Touch scrolling.** Swipe to scroll back; programs that use the mouse get
   wheel events.
+- **Copy on a phone.** Tap **Copy** to select and copy terminal text,
+  scrollback included.
 - **Chinese text without gaps.** Chinese characters fill exactly two
   terminal cells. Tap **⚙** to pick another font; besides the system font,
   only fonts that line up this way on your device are offered.
