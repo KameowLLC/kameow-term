@@ -97,7 +97,8 @@ Ctrl, Alt, the arrows and ⌨. They are laid out in one to three rows.
     row, to the start of the next one).
 - The connection dot and the **＋**, **✎** and **⚙** buttons are always there,
   so no edit can lock you out of editing.
-- Tap **⚙** to open the settings.
+- Tap **⚙** to open the settings: the [language](#language) and the
+  [font](#font).
 - On macOS desktops, hold Option while dragging to select text; Cmd+C and
   Cmd+V copy and paste.
 
@@ -111,6 +112,19 @@ reloaded.
 If you edit the file by hand and make a mistake, the page says which button is
 wrong and shows only the default first row until the file is fixed. It does not
 overwrite the file.
+
+## Language
+
+The page is in English or Traditional Chinese. By default (*Automatic*) it
+follows the first language in the browser's settings: Traditional Chinese for
+any kind of Chinese, English for everything else.
+
+Tap **⚙** and choose *English* or *繁體中文* to decide yourself. The page
+changes at once and the shell keeps running. The choice is stored in the
+browser, so each device keeps its own.
+
+The sign-in page always shows both languages. Error details from the server
+are in English only.
 
 ## Font
 

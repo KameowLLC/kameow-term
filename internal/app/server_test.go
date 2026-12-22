@@ -48,6 +48,7 @@ func TestStaticRoutes(t *testing.T) {
 		"/input.js":            200,
 		"/store.js":            200,
 		"/fonts.js":            200,
+		"/lang.js":             200,
 		"/schema.js":           200,
 		"/vendor/xterm.js":     200,
 		"/vendor/xterm.css":    200,

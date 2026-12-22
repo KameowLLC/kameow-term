@@ -1,5 +1,6 @@
-// The page: terminal, key rows and the button editor. Input encoding lives
-// in input.js, the stored list client in store.js, and the key button rules
+// The page: terminal, key rows, the button editor and the settings. Input
+// encoding lives in input.js, the stored list client in store.js, the choice
+// of font and language in fonts.js and lang.js, and the key button rules
 // (limits, key names) come from the server as schema.js.
 (() => {
   'use strict';
@@ -7,7 +8,10 @@
   const schema = kameowSchema;
   const { typed, encodeButton, releaseHidden, autoLabel: makeLabel, createMouseEncoding, cellAt, keyFromInput, chunks } = kameowInput;
 
-  // ---------- i18n: English by default, Traditional Chinese for zh browsers ----------
+  // What the user chooses for this device only; null when the browser blocks it.
+  const storage = (() => { try { return window.localStorage; } catch { return null; } })();
+
+  // ---------- i18n: which language is shown is decided in lang.js ----------
   const STRINGS = {
     en: {
       addKey: 'Add key', editKey: 'Edit key', keyCombo: 'Key combo', text: 'Text',
@@ -21,7 +25,8 @@
       stale: 'this button changed in the meantime; the list has been reloaded, please try again',
       signedOut: 'not signed in any more; reload the page to sign in again',
       lost: 'connection lost (code {code}); this is a new shell',
-      settings: 'Settings', font: 'Font', fontSystem: 'System', fontSystemGaps: 'System (gaps between Chinese characters)',
+      settings: 'Settings', language: 'Language', langAuto: 'Automatic (browser language)',
+      font: 'Font', fontSystem: 'System', fontSystemGaps: 'System (gaps between Chinese characters)',
       fontHint: 'Besides the system font, only fonts in which a Chinese character is exactly two letters wide are listed.',
       fontNone: 'No font on this device has Chinese characters exactly two letters wide; the terminal uses the system font.',
       special: 'Special key', specialLabel: 'What the button does',
@@ -41,7 +46,8 @@
       stale: '\u9019\u500b\u6309\u9375\u525b\u525b\u88ab\u8b8a\u66f4\u904e\uff0c\u5df2\u91cd\u65b0\u8f09\u5165\uff0c\u8acb\u518d\u8a66\u4e00\u6b21',
       lost: '\u9023\u7dda\u4e2d\u65b7\uff08\u4ee3\u78bc {code}\uff09\uff0c\u9019\u662f\u65b0\u7684 shell',
       signedOut: '\u767b\u5165\u5df2\u5931\u6548\uff0c\u8acb\u91cd\u65b0\u6574\u7406\u9801\u9762\u4ee5\u91cd\u65b0\u767b\u5165',
-      settings: '\u8a2d\u5b9a', font: '\u5b57\u578b', fontSystem: '\u7cfb\u7d71\u9810\u8a2d', fontSystemGaps: '\u7cfb\u7d71\u9810\u8a2d\uff08\u4e2d\u6587\u5b57\u4e4b\u9593\u6709\u9593\u9699\uff09',
+      settings: '\u8a2d\u5b9a', language: '\u8a9e\u8a00', langAuto: '\u81ea\u52d5\uff08\u4f9d\u700f\u89bd\u5668\u8a9e\u8a00\uff09',
+      font: '\u5b57\u578b', fontSystem: '\u7cfb\u7d71\u9810\u8a2d', fontSystemGaps: '\u7cfb\u7d71\u9810\u8a2d\uff08\u4e2d\u6587\u5b57\u4e4b\u9593\u6709\u9593\u9699\uff09',
       fontHint: '\u9664\u4e86\u7cfb\u7d71\u9810\u8a2d\uff0c\u53ea\u5217\u51fa\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\u3002',
       fontNone: '\u9019\u53f0\u88dd\u7f6e\u4e0a\u6c92\u6709\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\uff0c\u7d42\u7aef\u6a5f\u4f7f\u7528\u7cfb\u7d71\u5b57\u578b\u3002',
       special: '\u7279\u6b8a\u9375', specialLabel: '\u6309\u9215\u529f\u80fd',
@@ -50,10 +56,18 @@
       rowLabel: '\u6392', rowN: '\u7b2c {n} \u6392', addRow: '\uff0b \u65b0\u589e\u4e00\u6392', removeRow: '\u79fb\u9664\u9019\u6392',
     },
   };
-  const lang = /^zh\b/i.test(navigator.language || '') ? 'zh-Hant' : 'en';
+  let langChoice; // a language code or kameowLang.AUTO
+  let lang; // the language shown
   const t = (key) => STRINGS[lang][key] || STRINGS.en[key];
-  document.documentElement.lang = lang;
-  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  // applyLanguage sets the language and the texts in the markup. The key rows
+  // need a renderRows() after it; all other texts are looked up when shown.
+  function applyLanguage(choice) {
+    langChoice = choice;
+    lang = kameowLang.resolve(choice, navigator.language);
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  }
+  applyLanguage(kameowLang.saved(storage));
 
   const autoLabel = (m) => makeLabel(m, schema.maxLabel, t('textFallback'));
 
@@ -71,7 +85,6 @@
   term.open($('term'));
 
   // ---------- font: wide characters exactly two cells wide (fonts.js) ----------
-  const storage = (() => { try { return window.localStorage; } catch { return null; } })();
   const measureCtx = document.createElement('canvas').getContext('2d');
   const fontEnv = {
     measure(family, text) {
@@ -326,8 +339,6 @@
   let edSteps = [];
 
   const specialNames = { ctrl: 'stickyCtrl', alt: 'stickyAlt' };
-  schema.modifiers.forEach((mod) => $('edSpecial').add(new Option(t(specialNames[mod]) || mod, mod)));
-  $('edSpecial').add(new Option(t('keyboardToggle'), 'keyboard'));
 
   function setType(type) {
     edType = type;
@@ -416,7 +427,11 @@
     edSteps = m && m.type === 'keys' ? m.steps.map((s) => ({ ...s })) : [{ ctrl: true, key: '' }];
     $('edText').value = m && m.type === 'text' ? m.text : '';
     $('edEnter').checked = m && m.type === 'text' ? !!m.enter : true;
-    $('edSpecial').value = m && m.type === 'modifier' ? m.mod : m && m.type === 'keyboard' ? 'keyboard' : schema.modifiers[0];
+    const specialSel = $('edSpecial');
+    specialSel.textContent = '';
+    schema.modifiers.forEach((mod) => specialSel.add(new Option(t(specialNames[mod]) || mod, mod)));
+    specialSel.add(new Option(t('keyboardToggle'), 'keyboard'));
+    specialSel.value = m && m.type === 'modifier' ? m.mod : m && m.type === 'keyboard' ? 'keyboard' : schema.modifiers[0];
     $('edLabel').value = m && m.label !== autoLabel(m) ? m.label : '';
     const rowSel = $('edRow');
     rowSel.textContent = '';
@@ -476,6 +491,7 @@
 
   // ---------- settings ----------
   const setDlg = $('settings');
+  const langSel = $('langSel');
   const fontSel = $('fontSel');
   const fontLabel = (f) => (f.name === kameowFonts.SYSTEM ? t(f.fits ? 'fontSystem' : 'fontSystemGaps') : f.name);
   function previewFont() {
@@ -484,10 +500,13 @@
   }
   async function openSettings() {
     await fontsReady;
+    langSel.textContent = '';
+    for (const l of [{ code: kameowLang.AUTO, name: t('langAuto') }, ...kameowLang.LANGUAGES]) {
+      langSel.add(new Option(l.name, l.code, false, l.code === langChoice));
+    }
     fontSel.textContent = '';
     fonts.forEach((f) => fontSel.add(new Option(fontLabel(f), f.name, false, f === font)));
     fontSel.disabled = !fonts.length;
-    $('setSave').disabled = !fonts.length;
     $('fontHint').textContent = t(fonts.some((f) => f.fits) ? 'fontHint' : 'fontNone');
     $('fontPreview').textContent = kameowFonts.SAMPLE;
     previewFont();
@@ -496,10 +515,17 @@
   fontSel.addEventListener('change', previewFont);
   $('setCancel').addEventListener('click', () => setDlg.close());
   $('setSave').addEventListener('click', () => {
+    // Only what changed is saved: a font menu left alone may show this
+    // device's default, which is not a choice.
     const f = fonts[fontSel.selectedIndex];
-    if (f) {
+    if (f && f !== font) {
       kameowFonts.save(storage, f.name);
       applyFont(f);
+    }
+    if (langSel.value !== langChoice) {
+      kameowLang.save(storage, langSel.value);
+      applyLanguage(langSel.value);
+      renderRows();
     }
     setDlg.close();
   });

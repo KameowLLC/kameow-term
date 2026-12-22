@@ -35,7 +35,8 @@ token. Whoever gets in has a shell as the user running it, so read
   is refused, and the page reloads the current set.
 - **Single static binary** for Linux and macOS, amd64 and arm64, with no
   runtime dependencies.
-- English and Traditional Chinese interface, picked from the browser language.
+- English and Traditional Chinese interface, picked from the browser language
+  or chosen in the settings (**⚙**).
 
 ## Quick start
 

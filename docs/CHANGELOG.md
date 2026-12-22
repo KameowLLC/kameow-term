@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows
   the system font, it lists only the fonts on the device in which a Chinese
   character is exactly two Latin characters wide. The choice is kept per
   device.
+- A language menu in the settings: *Automatic* (the browser's first language,
+  as before), *English* or *繁體中文*. It applies at once, without ending the
+  shell, and is kept per device.
 
 ### Changed
 
