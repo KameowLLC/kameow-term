@@ -128,12 +128,32 @@ test('an update cannot change the loaded rows before the save succeeds', async (
 });
 
 test('a response that is not rows of buttons does not load', async () => {
-  for (const data of [[btn('a')], {}, { rows: [btn('a')] }, null]) {
+  for (const data of [[btn('a')], {}, { rows: [btn('a')] }, { rows: [] }, null]) {
     const store = createButtonStore(fakeServer(data).fetch);
     const r = await store.load();
     assert.equal(r.ok, false, JSON.stringify(data));
     assert.equal(store.loaded, false);
   }
+});
+
+// Regression: without the stored list the page had no Esc, Tab, Ctrl, Alt or arrows.
+test('until a load succeeds the server\'s fallback row is shown, but never saved', async () => {
+  const fallback = [kameowSchema.fallbackRow];
+  assert.deepEqual(labels(fallback[0]), ['Esc', 'Tab', 'Ctrl', 'Alt', '←', '↓', '↑', '→', '⌨']);
+  const srv = fakeServer(one(btn('a')));
+  const store = createButtonStore(srv.fetch, fallback);
+  assert.deepEqual(store.shown, fallback, 'before the first load');
+  srv.down = true;
+  await store.load();
+  assert.deepEqual(store.shown, fallback, 'after a failed load');
+  assert.deepEqual(store.rows, []);
+  srv.down = false;
+  assert.equal((await store.commit(add(btn('new')))).status, 'saved');
+  assert.deepEqual(labels(srv.data.rows[0]), ['a', 'new'], 'the fallback row is not stored');
+  assert.deepEqual(store.shown, store.rows);
+  srv.down = true;
+  await store.load();
+  assert.deepEqual(labels(store.shown[0]), ['a', 'new'], 'a failed reload keeps the stored rows');
 });
 
 // Row edits. rowsOf builds rows of labelled buttons: rowsOf(['a', 'b'], ['c']).

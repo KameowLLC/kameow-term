@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,6 +113,41 @@ func TestMacrosAPI(t *testing.T) {
 	}
 	if len(l.Rows) != 2 || l.Rows[0][0].Label != "^B" || !l.Rows[0][0].Steps[0].Ctrl || l.Rows[1][0].Mod != "ctrl" {
 		t.Errorf("unexpected layout after save: %+v", l)
+	}
+}
+
+// A broken file is reported with the position of the bad button, and a save
+// on top of it is refused instead of replacing it.
+func TestMacrosAPIReportsBrokenFile(t *testing.T) {
+	ts, path := newTestServer(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	broken := `{"rows":[[{"type":"modifier"}]]}`
+	if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(ts.URL + "/api/macros")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusInternalServerError || !strings.Contains(string(body), "row 1, button 1") {
+		t.Errorf("GET = %d %q, want 500 naming the button", resp.StatusCode, body)
+	}
+	if strings.Contains(string(body), path) {
+		t.Errorf("the answer shows the file's path: %q", body)
+	}
+	hdr := map[string]string{"Origin": ts.URL, "If-Match": `"0"`}
+	if resp := request(t, "PUT", ts.URL+"/api/macros", "", hdr, `{"rows":[[]]}`); resp.StatusCode != http.StatusInternalServerError {
+		t.Errorf("PUT on top of a broken file = %d, want 500", resp.StatusCode)
+	}
+	if got, _ := os.ReadFile(path); string(got) != broken {
+		t.Errorf("broken file overwritten: %q", got)
 	}
 }
 

@@ -1,5 +1,5 @@
 // Tests for web/input.js. Expected sequences are what xterm sends.
-const { encodeKey, typed, encodeButton, autoLabel, createMouseEncoding } = kameowInput;
+const { encodeKey, typed, encodeButton, releaseHidden, autoLabel, createMouseEncoding } = kameowInput;
 const k = (key, mods) => Object.assign({ key: key }, mods || {});
 
 test('every key name in the server schema has an escape sequence', () => {
@@ -77,6 +77,20 @@ test('the former fixed keys: Esc, Tab and arrows take an armed modifier', () => 
   assert.equal(encodeButton(key('Left'), { ctrl: true, alt: false }), '\x1b[1;5D', 'armed Ctrl');
   assert.equal(encodeButton(key('Up'), { ctrl: false, alt: true }), '\x1b[1;3A', 'armed Alt');
   assert.equal(encodeButton(key('Esc'), { ctrl: false, alt: true }), '\x1b\x1b');
+});
+
+// Regression: Ctrl stayed armed, unseen, after its button was deleted; the next "d" ended the shell.
+test('a modifier is released when no button shows it any more', () => {
+  const ctrl = { type: 'modifier', mod: 'ctrl' };
+  const alt = { type: 'modifier', mod: 'alt' };
+  const text = { type: 'text', text: 'x' };
+  const after = (rows) => { const mods = { ctrl: true, alt: true }; releaseHidden(mods, rows); return mods; };
+  assert.deepEqual(after([[text], [alt, ctrl]]), { ctrl: true, alt: true }, 'both have a button, in any row');
+  assert.deepEqual(after([[text, alt], []]), { ctrl: false, alt: true });
+  assert.deepEqual(after([[]]), { ctrl: false, alt: false });
+  const off = { ctrl: false, alt: false };
+  releaseHidden(off, [[ctrl, alt]]);
+  assert.deepEqual(off, { ctrl: false, alt: false }, 'a button does not arm anything');
 });
 
 test('generated labels fit the schema limit', () => {

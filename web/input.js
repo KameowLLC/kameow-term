@@ -44,6 +44,15 @@
 
   const armed = (mods) => !!(mods && (mods.ctrl || mods.alt));
 
+  // releaseHidden releases every armed modifier that has no button in rows
+  // (its button was deleted or changed). Left armed, with nothing on screen to
+  // show it, it would turn the next typed character into a control character.
+  function releaseHidden(mods, rows) {
+    for (const name of Object.keys(mods)) {
+      if (!rows.some((row) => row.some((b) => b.type === 'modifier' && b.mod === name))) mods[name] = false;
+    }
+  }
+
   // typed encodes text typed on the keyboard. An armed sticky Ctrl/Alt
   // applies to a single typed character. Returns { data, usedMods }; the
   // caller releases the modifiers when usedMods is true.
@@ -146,5 +155,5 @@
     return out;
   }
 
-  root.kameowInput = { encodeKey, typed, encodeButton, stepLabel, autoLabel, createMouseEncoding, cellAt, keyFromInput, chunks };
+  root.kameowInput = { encodeKey, typed, encodeButton, releaseHidden, stepLabel, autoLabel, createMouseEncoding, cellAt, keyFromInput, chunks };
 })(globalThis);

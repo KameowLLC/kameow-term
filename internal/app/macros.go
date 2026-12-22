@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,11 +16,16 @@ import (
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/KameowLLC/kameow-term/web"
 )
 
 const (
-	maxRows       = 3
-	maxMacros     = 200 // in all rows together
+	maxRows = 3
+	// maxMacros counts the buttons in all rows together. It leaves room for a
+	// full list from 0.1.x (200 buttons) plus the nine keys that were fixed
+	// then and that upgrading adds.
+	maxMacros     = 210
 	maxSteps      = 20
 	maxLabelRunes = 40
 	maxTextRunes  = 2000
@@ -53,6 +59,8 @@ func validKey(k string) bool {
 
 // buttonSchema is the part of the key button rules the front end needs. It
 // is served as /schema.js so the page never keeps its own copy of the limits.
+// FallbackRow is what the page shows while it has no stored buttons, so a
+// list that cannot be loaded does not leave a phone without Esc or Ctrl.
 type buttonSchema struct {
 	MaxRows    int      `json:"maxRows"`
 	MaxButtons int      `json:"maxButtons"`
@@ -61,6 +69,8 @@ type buttonSchema struct {
 	MaxText    int      `json:"maxText"`
 	KeyNames   []string `json:"keyNames"`
 	Modifiers  []string `json:"modifiers"`
+
+	FallbackRow []macro `json:"fallbackRow"`
 }
 
 var schema = buttonSchema{
@@ -71,6 +81,22 @@ var schema = buttonSchema{
 	MaxText:    maxTextRunes,
 	KeyNames:   keyNames,
 	Modifiers:  modifierNames,
+
+	FallbackRow: defaultLayout().Rows[0],
+}
+
+// defaultLayout is the built-in button set. Its first row holds the keys
+// that were fixed before rows existed.
+func defaultLayout() layout {
+	data, err := web.FS.ReadFile("macros.default.json")
+	if err != nil {
+		panic(err)
+	}
+	var l layout
+	if err := json.Unmarshal(data, &l); err != nil {
+		panic(err)
+	}
+	return l
 }
 
 // SchemaJS is the script served as /schema.js; it defines the global
@@ -88,7 +114,11 @@ func serveSchema(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(SchemaJS())
 }
 
-var errMacrosChanged = errors.New("macros changed since they were loaded")
+var (
+	errMacrosChanged = errors.New("macros changed since they were loaded")
+	// errBadMacros wraps what is wrong with the content of the stored file.
+	errBadMacros = errors.New("the key button file is not valid")
+)
 
 // etag is the strong validator of a stored configuration.
 func etag(data []byte) string {
@@ -219,28 +249,34 @@ func (s *macroStore) loadLocked() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.upgrade(data), nil
+	l, err := s.parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errBadMacros, err)
+	}
+	// Serve what was checked, not the file's own spelling of it.
+	return marshalLayout(l)
 }
 
-// upgrade converts a file written before rows existed: a flat list of the
-// buttons shown below a fixed key row. It becomes the default first row
-// (the old fixed keys) followed by that list, so no button is lost. The
-// file itself is rewritten by the next save; anything else is returned as
-// it is.
-func (s *macroStore) upgrade(data []byte) []byte {
-	var old []macro
-	if json.Unmarshal(data, &old) != nil {
-		return data
+// parse decodes and checks a stored file; people may edit it by hand. A file
+// written before rows existed is a flat list of the buttons shown below a
+// fixed key row. It becomes the default first row (the old fixed keys)
+// followed by that list, so no button is lost. The file itself is rewritten
+// by the next save.
+func (s *macroStore) parse(data []byte) (layout, error) {
+	var l layout
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
+		var old []macro
+		if err := json.Unmarshal(data, &old); err != nil {
+			return layout{}, err
+		}
+		if err := json.Unmarshal(s.defaults, &l); err != nil {
+			return layout{}, err
+		}
+		l.Rows = [][]macro{l.Rows[0], old}
+	} else if err := json.Unmarshal(data, &l); err != nil {
+		return layout{}, err
 	}
-	var def layout
-	if json.Unmarshal(s.defaults, &def) != nil || len(def.Rows) == 0 {
-		return data
-	}
-	out, err := marshalLayout(layout{Rows: [][]macro{def.Rows[0], old}})
-	if err != nil {
-		return data
-	}
-	return out
+	return l, validateLayout(l)
 }
 
 // save stores l and returns the new ETag. When ifMatch is not empty it

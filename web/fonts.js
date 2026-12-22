@@ -39,8 +39,8 @@
     ].map((n) => ({ name: n, fonts: [n] })),
   ];
 
-  // FALLBACK is used when no font here is proportional (the page's font
-  // before font choices existed).
+  // FALLBACK is the system font as it is, with gaps between Chinese
+  // characters: used before the fonts are measured, and when it does not fit.
   const FALLBACK = 'ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK TC", monospace';
   const RAW_FACE = 'kameow-cjk';
   const FIT_FACE = 'kameow-cjk-fit-';
@@ -67,44 +67,56 @@
   const proportional = (env, fam, latin) =>
     ['\u4e2d', '\uff0c'].every((c) => near(env.measure(fam, c), 2 * latin));
 
-  // findFonts returns the fonts this device can show proportionally, as
-  // [{ name, family }] with family a CSS font-family list; the system font
-  // first when it qualifies. env provides:
+  // findFonts returns the fonts to choose from, as [{ name, family, fits }]
+  // with family a CSS font-family list. fits is true when the font is
+  // proportional here. The system font comes first and is always listed, so
+  // there is a way back to it; the others are listed only when they fit. env
+  // provides:
   //
   //   measure(family, text)             → width in pixels at the terminal's font size
   //   loadFace(name, source, descriptors) → Promise<boolean>, true once a FontFace loaded
   //
   // A Latin-only font is paired with the system Chinese font, resized
   // (size-adjust) so a Chinese character fills two cells. Every font is
-  // measured after that; one that is still not proportional (the browser
-  // ignored size-adjust, or there is no Chinese font to resize) is left out.
+  // measured after that; one that is still not proportional does not fit: the
+  // browser ignored size-adjust, there is no Chinese font to resize, or the
+  // font has narrower Chinese characters of its own, as ui-monospace has in
+  // Safari. Putting the resized face first would override those, but Safari
+  // then takes the row height from it: 24 px instead of 17.
   async function findFonts(env) {
     const raw = await env.loadFace(RAW_FACE, LOCAL_SOURCE, { unicodeRange: WIDE_RANGES });
     const rawWidth = raw ? env.measure(quote(RAW_FACE), '\u4e2d') : 0;
+
+    // fittingFamily returns the font-family list in which candidate i is
+    // proportional, or null.
+    async function fittingFamily(c, i) {
+      const plain = family(c.fonts);
+      const latin = env.measure(plain, '0');
+      if (!(latin > 0) || !['i', 'W', 'm'].every((ch) => near(env.measure(plain, ch), latin))) return null;
+      if (proportional(env, plain, latin)) return plain;
+      if (!(rawWidth > 0)) return null;
+      const scale = (200 * latin) / rawWidth;
+      const fit = FIT_FACE + i;
+      if (!(await env.loadFace(fit, LOCAL_SOURCE, { unicodeRange: WIDE_RANGES, sizeAdjust: `${scale.toFixed(3)}%` }))) return null;
+      const resized = family(c.fonts, fit);
+      return proportional(env, resized, latin) ? resized : null;
+    }
+
     const found = [];
     for (let i = 0; i < CANDIDATES.length; i++) {
       const c = CANDIDATES[i];
       if (c.name !== SYSTEM && !installed(env, c.name)) continue;
-      const plain = family(c.fonts);
-      const latin = env.measure(plain, '0');
-      if (!(latin > 0) || !['i', 'W', 'm'].every((ch) => near(env.measure(plain, ch), latin))) continue;
-      if (proportional(env, plain, latin)) {
-        found.push({ name: c.name, family: plain });
-        continue;
-      }
-      if (!(rawWidth > 0)) continue;
-      const scale = (200 * latin) / rawWidth;
-      const fit = FIT_FACE + i;
-      if (!(await env.loadFace(fit, LOCAL_SOURCE, { unicodeRange: WIDE_RANGES, sizeAdjust: `${scale.toFixed(3)}%` }))) continue;
-      const fam = family(c.fonts, fit);
-      if (proportional(env, fam, latin)) found.push({ name: c.name, family: fam });
+      const fam = await fittingFamily(c, i);
+      if (fam) found.push({ name: c.name, family: fam, fits: true });
+      else if (c.name === SYSTEM) found.push({ name: SYSTEM, family: FALLBACK, fits: false });
     }
     return found;
   }
 
   // choose returns the saved font if the device still has it, else the first
-  // one found, or null when none was found.
-  const choose = (found, saved) => found.find((f) => f.name === saved) || found[0] || null;
+  // one that fits, else the first one (the system font).
+  const choose = (found, saved) =>
+    found.find((f) => f.name === saved) || found.find((f) => f.fits) || found[0] || null;
 
   // saved and save keep the choice in the browser (localStorage): which
   // fonts exist differs between devices, so the choice is not shared.

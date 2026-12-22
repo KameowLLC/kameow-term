@@ -108,6 +108,10 @@ buttons. It is rewritten in the new format the next time you save. A page
 that was open during the upgrade cannot load or save buttons until it is
 reloaded.
 
+If you edit the file by hand and make a mistake, the page says which button is
+wrong and shows only the default first row until the file is fixed. It does not
+overwrite the file.
+
 ## Font
 
 A Chinese character takes two terminal cells. Most monospaced fonts have no
@@ -118,15 +122,22 @@ on Apple devices, Microsoft JhengHei on Windows, Noto Sans CJK on Android and
 Linux) so that it fills exactly two cells. Chinese characters then look a
 little larger than Latin ones.
 
-Tap **⚙** to choose another font. The menu lists only fonts that are
-installed on the device and line up exactly: a Chinese character as wide as
+Tap **⚙** to choose another font. Besides the system font, the menu lists only
+fonts that are installed on the device and line up exactly: a Chinese character as wide as
 two Latin characters, measured in the browser. Fonts that are drawn that way
 already, such as Sarasa Mono TC or Noto Sans Mono CJK TC, are used as they
 are. The choice is stored in the browser, so each device keeps its own.
 
 If the browser cannot resize fonts (it needs `size-adjust`, Safari 17 or a
-current Chrome or Firefox) and has no such font installed, the menu is empty
-and the terminal uses the system font as before.
+current Chrome or Firefox) and has no such font installed, the menu has only
+the system font, and the terminal uses it as before.
+
+In Safari the system font (SF Mono) has Chinese characters of its own, which
+cannot be resized. The menu marks it as having gaps, and the terminal uses
+Menlo unless you choose otherwise.
+
+Only Chinese characters are measured. Korean, and in Safari also Japanese kana,
+can still be smaller and have gaps.
 
 This fixes gaps, not width disagreements: characters such as emoji or `※`
 can still be counted as one cell by a program and two by the terminal (or the

@@ -105,6 +105,10 @@ func setTag(w http.ResponseWriter, tag string) {
 
 func (s *server) getMacros(w http.ResponseWriter, _ *http.Request) {
 	data, err := s.macros.load()
+	if errors.Is(err, errBadMacros) {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	if err != nil {
 		http.Error(w, "cannot read macros", http.StatusInternalServerError)
 		return

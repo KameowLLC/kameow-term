@@ -9,7 +9,9 @@
   const failure = async (r) => `${r.status} ${(await r.text()).trim()}`;
 
   // createButtonStore keeps the rows of key buttons (an array of arrays of
-  // buttons, stored as { rows }) and their version tag.
+  // buttons, stored as { rows }) and their version tag. shown is what to
+  // draw: the stored rows, or fallback until they have been loaded once. The
+  // fallback is never saved.
   //
   //   load()          → { ok: true } | { ok: false, error }
   //   commit(update)  → { status: 'saved' | 'conflict' | 'stale' | 'busy' | 'error', error? }
@@ -23,7 +25,7 @@
   // between) it reloads the list and reports 'conflict'. While a commit is in
   // progress another one reports 'busy' (a double tap). A failed load keeps
   // the previous list.
-  function createButtonStore(fetchFn) {
+  function createButtonStore(fetchFn, fallback) {
     let rows = [];
     let tag = '';
     let loaded = false;
@@ -34,7 +36,7 @@
         const r = await fetchFn('/api/macros');
         if (!r.ok) throw new Error(await failure(r));
         const data = await r.json();
-        if (!data || !Array.isArray(data.rows) || !data.rows.every(Array.isArray)) throw new Error('unexpected response');
+        if (!data || !Array.isArray(data.rows) || !data.rows.length || !data.rows.every(Array.isArray)) throw new Error('unexpected response');
         rows = data.rows;
         tag = tagOf(r);
         loaded = true;
@@ -80,6 +82,7 @@
 
     return {
       get rows() { return rows; },
+      get shown() { return loaded ? rows : fallback; },
       get loaded() { return loaded; },
       load,
       commit,

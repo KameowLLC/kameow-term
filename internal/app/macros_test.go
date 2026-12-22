@@ -193,12 +193,76 @@ func TestMacroStoreUpgradesFlatList(t *testing.T) {
 		t.Errorf("file not rewritten in the new format: %q", raw)
 	}
 
-	// A file that is neither format is served as it is.
-	if err := os.WriteFile(path, []byte("not json"), 0o600); err != nil {
+}
+
+// A full 0.1.x list gets the former fixed keys on top. The result must stay
+// within the limit, or the server would refuse every later save, even one
+// that deletes a button.
+func TestMacroStoreUpgradesFullFlatList(t *testing.T) {
+	const oldLimit = 200 // the most buttons 0.1.x stored
+	old := make([]macro, oldLimit)
+	for i := range old {
+		old[i] = macro{Label: "x", Type: "text", Text: "x"}
+	}
+	data, err := json.Marshal(old)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.load(); string(got) != "not json" {
-		t.Errorf("unreadable file served as %q", got)
+	path := filepath.Join(t.TempDir(), "macros.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	defaults, err := fs.ReadFile(web.FS, "macros.default.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := readLayout(t, &macroStore{path: path, defaults: defaults})
+	if len(l.Rows) != 2 || len(l.Rows[1]) != oldLimit {
+		t.Fatalf("upgrade lost buttons: %d rows", len(l.Rows))
+	}
+	if err := validateLayout(l); err != nil {
+		t.Errorf("a full old list cannot be saved after the upgrade: %v", err)
+	}
+}
+
+// The page draws whatever load returns, so a file someone edited by hand
+// must be a valid layout or be reported, never served as it is.
+func TestMacroStoreChecksTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "macros.json")
+	s := &macroStore{path: path, defaults: []byte(`{"rows":[[]]}`)}
+	for _, c := range []struct{ name, file, want string }{
+		{"not json", "not json", "invalid character"},
+		{"empty file", "", "unexpected end"},
+		{"no rows", "{}", "needs 1-3 rows"},
+		{"null button", `{"rows":[[null]]}`, "row 1, button 1"},
+		{"modifier without mod", `{"rows":[[],[{"type":"modifier"}]]}`, "row 2, button 1"},
+		{"bad button in a flat list", `[{"type":"keys"}]`, "row 2, button 1"},
+	} {
+		if err := os.WriteFile(path, []byte(c.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.load(); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: load = %q, %v; want an error with %q", c.name, got, err, c.want)
+		}
+	}
+
+	// What is served is what was checked: Go matches names in any case and
+	// reads a null row as an empty one, the page does neither.
+	if err := os.WriteFile(path, []byte(`{"Rows":[null,[{"Type":"text","Text":"ls"}]]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plain struct {
+		Rows [][]map[string]any `json:"rows"`
+	}
+	if err := json.Unmarshal(got, &plain); err != nil {
+		t.Fatal(err)
+	}
+	if len(plain.Rows) != 2 || plain.Rows[0] == nil || plain.Rows[1][0]["type"] != "text" {
+		t.Errorf("served %s", got)
 	}
 }
 

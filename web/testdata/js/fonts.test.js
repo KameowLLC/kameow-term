@@ -1,6 +1,6 @@
 // Tests for web/fonts.js against a fake device that resolves fonts the way a
 // browser does: per character, the first font in the family list that has it.
-const { findFonts, choose, saved, save, SYSTEM, WIDE_RANGES } = kameowFonts;
+const { findFonts, choose, saved, save, SYSTEM, FALLBACK, WIDE_RANGES } = kameowFonts;
 
 // fakeDevice: installed maps a font name to { latin, wide?, widths? }: the
 // width of each Latin character (or per-character widths), and of a wide
@@ -43,12 +43,14 @@ function fakeDevice(installed, opts) {
   };
 }
 const names = (found) => found.map((f) => f.name);
+// fitting names the fonts found to be proportional.
+const fitting = (found) => names(found.filter((f) => f.fits));
 const near = (got, want, msg) => assert.ok(Math.abs(got - want) < 1e-9, (msg ? msg + ': ' : '') + 'got ' + got + ', want ' + want);
 
 test('a Latin-only font gets the system Chinese font resized to two cells', async () => {
   const dev = fakeDevice({ Menlo: { latin: 8.4 } }, { localCJK: 14 });
   const found = await findFonts(dev);
-  assert.deepEqual(names(found), [SYSTEM, 'Menlo']);
+  assert.deepEqual(fitting(found), [SYSTEM, 'Menlo']);
   for (const f of found) {
     assert.equal(dev.measure(f.family, '中'), 16.8, f.name);
     assert.equal(dev.measure(f.family, '中文'), dev.measure(f.family, '0123'), f.name);
@@ -94,21 +96,37 @@ test('without size-adjust only fonts that are already two letters wide are offer
   const dev = fakeDevice({
     Menlo: { latin: 8.4 }, 'WenQuanYi Zen Hei Mono': { latin: 7, wide: 14 },
   }, { localCJK: 14, ignoreSizeAdjust: true });
-  assert.deepEqual(names(await findFonts(dev)), ['WenQuanYi Zen Hei Mono']);
+  const found = await findFonts(dev);
+  assert.deepEqual(fitting(found), ['WenQuanYi Zen Hei Mono']);
+  assert.deepEqual(names(found), [SYSTEM, 'WenQuanYi Zen Hei Mono'], 'the system font can still be chosen');
 });
 
 test('without a Chinese font to resize only fonts already two letters wide are offered', async () => {
   const dev = fakeDevice({ Menlo: { latin: 8.4 }, MingLiU: { latin: 7, wide: 14 } }, { localCJK: 0 });
-  assert.deepEqual(names(await findFonts(dev)), ['MingLiU']);
+  assert.deepEqual(fitting(await findFonts(dev)), ['MingLiU']);
   assert.equal(dev.loads.length, 1, 'no resized face is tried once the Chinese font is missing');
 });
 
-test('nothing is offered when no font can be made proportional', async () => {
-  assert.deepEqual(await findFonts(fakeDevice({ Menlo: { latin: 8.4 } })), []);
+test('only the system font, as it is, is offered when no font can be made proportional', async () => {
+  const found = await findFonts(fakeDevice({ Menlo: { latin: 8.4 } }));
+  assert.deepEqual(found, [{ name: SYSTEM, family: FALLBACK, fits: false }]);
+  assert.equal(choose(found, null).name, SYSTEM);
+});
+
+// Regression: in Safari ui-monospace has Chinese characters of its own, so
+// the resized ones are never used. The system font was dropped from the menu
+// and there was no way back from the font that replaced it.
+test('a system font with its own narrow Chinese characters stays in the menu, but is not the default', async () => {
+  const dev = fakeDevice({ 'ui-monospace': { latin: 8.65, wide: 13.89 }, Menlo: { latin: 8.43 } }, { localCJK: 14 });
+  const found = await findFonts(dev);
+  assert.deepEqual(names(found), [SYSTEM, 'Menlo']);
+  assert.deepEqual(found[0], { name: SYSTEM, family: FALLBACK, fits: false });
+  assert.equal(choose(found, null).name, 'Menlo', 'a font without gaps by default');
+  assert.equal(choose(found, SYSTEM).name, SYSTEM, 'the user can go back');
 });
 
 test('choose keeps the saved font while the device has it', () => {
-  const found = [{ name: SYSTEM, family: 'a' }, { name: 'Menlo', family: 'b' }];
+  const found = [{ name: SYSTEM, family: 'a', fits: true }, { name: 'Menlo', family: 'b', fits: true }];
   assert.equal(choose(found, 'Menlo').name, 'Menlo');
   assert.equal(choose(found, 'Gone Mono').name, SYSTEM);
   assert.equal(choose(found, null).name, SYSTEM);

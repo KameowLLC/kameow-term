@@ -12,8 +12,10 @@ the fixed ones included, and to have up to three rows.
 ## Decision
 
 - The stored configuration is a *layout*: `{"rows": [[button, ...], ...]}`
-  with 1 to `maxRows` (3) rows. `maxMacros` (200) still limits the buttons in
-  all rows together, so the request size limit is unchanged.
+  with 1 to `maxRows` (3) rows. `maxMacros` limits the buttons in all rows
+  together. It goes from 200 to 210: a full old list plus the nine former
+  fixed keys must stay within it, or no change to it could be saved. The
+  request size limit is unchanged.
 - The former fixed keys are ordinary key buttons. Esc, Tab and the arrows are
   key combos. Two button types are added for what they did that a key combo
   cannot: `modifier` (a sticky Ctrl or Alt, `mod` one of `modifierNames`) and
@@ -22,7 +24,14 @@ the fixed ones included, and to have up to three rows.
   types cannot be used to type commands.
 - The connection dot and the tool buttons (＋, ✎, ⚙) are not stored. They
   are always drawn, so no saved layout can take away the way to edit it.
-- A file in the old format is upgraded when it is read (`macroStore.upgrade`):
+- The former fixed keys are in the stored list now, so a list that cannot be
+  loaded would leave a phone without Esc or Ctrl. `/schema.js` therefore
+  carries the default first row, and the page shows it until a load succeeds.
+  It is never saved.
+- The stored file is checked when it is read, and an invalid one is reported
+  instead of served: one button the page cannot draw would take the whole bar
+  with it, the tools included.
+- A file in the old format is upgraded when it is read (`macroStore.parse`):
   the default layout's first row (the former fixed keys), then the old list.
   The ETag is computed from the upgraded bytes, so a page that loaded the
   upgraded layout can save on top of it. The file is rewritten in the new

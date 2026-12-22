@@ -22,8 +22,9 @@ The key is a *key name* from the server's vocabulary (`keyNames`) or one
 printable character.
 
 **Button schema** (`buttonSchema`, served as `/schema.js`): the key button
-rules the page needs: limits and key names. The server owns it; the page
-never keeps its own copy.
+rules the page needs: limits, key names and the *fallback row*, the default
+first row, shown (never saved) until the stored list has been loaded. The
+server owns it; the page never keeps its own copy.
 
 **Stored list**: the key rows saved on the server, shared by every device.
 Its *version tag* (ETag, also sent as `X-Macros-ETag`) makes saves
@@ -35,9 +36,10 @@ to load, adopt a change only once saved, reload on conflict; and the row
 edits (move a button, add or remove a row) applied to it.
 
 **Proportional font** (`kameowFonts`, `web/fonts.js`): a terminal font in
-which a wide (Chinese, Japanese, Korean) character is exactly as wide as two
-Latin characters, so it fills its two cells without a gap. The page measures
-the fonts on the device and offers only these.
+which a Chinese character is exactly as wide as two Latin characters, so it
+fills its two cells without a gap. The page measures the fonts on the device
+and offers only these, besides the system font. Japanese kana and Korean are
+not measured and may still have gaps.
 
 **Input encoding** (`kameowInput`, `web/input.js`): turning key presses, key
 buttons and swipes into the bytes a terminal expects, as xterm sends them.
