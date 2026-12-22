@@ -1,8 +1,23 @@
-[
-  { "label": "^C", "type": "keys", "steps": [{ "ctrl": true, "key": "c" }] },
-  { "label": "^D", "type": "keys", "steps": [{ "ctrl": true, "key": "d" }] },
-  { "label": "^Z", "type": "keys", "steps": [{ "ctrl": true, "key": "z" }] },
-  { "label": "^L", "type": "keys", "steps": [{ "ctrl": true, "key": "l" }] },
-  { "label": "^R", "type": "keys", "steps": [{ "ctrl": true, "key": "r" }] },
-  { "label": "ls -la", "type": "text", "text": "ls -la", "enter": true }
-]
+{
+  "rows": [
+    [
+      { "label": "Esc", "type": "keys", "steps": [{ "key": "Esc" }] },
+      { "label": "Tab", "type": "keys", "steps": [{ "key": "Tab" }] },
+      { "label": "Ctrl", "type": "modifier", "mod": "ctrl" },
+      { "label": "Alt", "type": "modifier", "mod": "alt" },
+      { "label": "←", "type": "keys", "steps": [{ "key": "Left" }] },
+      { "label": "↓", "type": "keys", "steps": [{ "key": "Down" }] },
+      { "label": "↑", "type": "keys", "steps": [{ "key": "Up" }] },
+      { "label": "→", "type": "keys", "steps": [{ "key": "Right" }] },
+      { "label": "⌨", "type": "keyboard" }
+    ],
+    [
+      { "label": "^C", "type": "keys", "steps": [{ "ctrl": true, "key": "c" }] },
+      { "label": "^D", "type": "keys", "steps": [{ "ctrl": true, "key": "d" }] },
+      { "label": "^Z", "type": "keys", "steps": [{ "ctrl": true, "key": "z" }] },
+      { "label": "^L", "type": "keys", "steps": [{ "ctrl": true, "key": "l" }] },
+      { "label": "^R", "type": "keys", "steps": [{ "ctrl": true, "key": "r" }] },
+      { "label": "ls -la", "type": "text", "text": "ls -la", "enter": true }
+    ]
+  ]
+}

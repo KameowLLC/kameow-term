@@ -109,7 +109,7 @@ func TestLoginFlow(t *testing.T) {
 	for _, p := range []string{"/app.js", "/schema.js", "/api/macros", "/api/session", "/vendor/xterm.js"} {
 		expect(do("GET", p, nil, ""), 401, "")
 	}
-	expect(do("PUT", "/api/macros", map[string]string{"Origin": ts.URL}, "[]"), 401, "")
+	expect(do("PUT", "/api/macros", map[string]string{"Origin": ts.URL}, `{"rows":[[]]}`), 401, "")
 
 	// Wrong token, by link or by form.
 	expect(do("GET", "/login?token=nope", nil, ""), 303, "/login?failed")

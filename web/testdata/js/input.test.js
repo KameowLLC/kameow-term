@@ -1,5 +1,5 @@
 // Tests for web/input.js. Expected sequences are what xterm sends.
-const { encodeKey, typed, encodeButton, autoLabel, createMouseEncoding } = kameowInput;
+const { encodeKey, typed, encodeButton, releaseHidden, autoLabel, createMouseEncoding } = kameowInput;
 const k = (key, mods) => Object.assign({ key: key }, mods || {});
 
 test('every key name in the server schema has an escape sequence', () => {
@@ -62,6 +62,35 @@ test('buttons: text, sequences, and armed modifiers on the first step', () => {
   assert.equal(encodeButton(nextWin, none), '\x02n');
   assert.equal(encodeButton({ type: 'keys', steps: [k('c'), k('c')] }, { ctrl: true }), '\x03c');
   assert.equal(encodeButton({ type: 'keys', steps: [k('Up')] }, none, true), '\x1bOA', 'app cursor mode');
+  assert.equal(encodeButton({ type: 'modifier', mod: 'ctrl' }, { ctrl: true }), '', 'a modifier button sends nothing');
+  assert.equal(encodeButton({ type: 'keyboard' }, none), '', 'a keyboard button sends nothing');
+});
+
+// The keys that used to be fixed are ordinary buttons now and must send what they sent before.
+test('the former fixed keys: Esc, Tab and arrows take an armed modifier', () => {
+  const none = { ctrl: false, alt: false };
+  const key = (name) => ({ type: 'keys', steps: [k(name)] });
+  assert.equal(encodeButton(key('Esc'), none), '\x1b');
+  assert.equal(encodeButton(key('Tab'), none), '\t');
+  assert.equal(encodeButton(key('Left'), none, false), '\x1b[D');
+  assert.equal(encodeButton(key('Left'), none, true), '\x1bOD', 'app cursor mode');
+  assert.equal(encodeButton(key('Left'), { ctrl: true, alt: false }), '\x1b[1;5D', 'armed Ctrl');
+  assert.equal(encodeButton(key('Up'), { ctrl: false, alt: true }), '\x1b[1;3A', 'armed Alt');
+  assert.equal(encodeButton(key('Esc'), { ctrl: false, alt: true }), '\x1b\x1b');
+});
+
+// Regression: Ctrl stayed armed, unseen, after its button was deleted; the next "d" ended the shell.
+test('a modifier is released when no button shows it any more', () => {
+  const ctrl = { type: 'modifier', mod: 'ctrl' };
+  const alt = { type: 'modifier', mod: 'alt' };
+  const text = { type: 'text', text: 'x' };
+  const after = (rows) => { const mods = { ctrl: true, alt: true }; releaseHidden(mods, rows); return mods; };
+  assert.deepEqual(after([[text], [alt, ctrl]]), { ctrl: true, alt: true }, 'both have a button, in any row');
+  assert.deepEqual(after([[text, alt], []]), { ctrl: false, alt: true });
+  assert.deepEqual(after([[]]), { ctrl: false, alt: false });
+  const off = { ctrl: false, alt: false };
+  releaseHidden(off, [[ctrl, alt]]);
+  assert.deepEqual(off, { ctrl: false, alt: false }, 'a button does not arm anything');
 });
 
 test('generated labels fit the schema limit', () => {
@@ -71,6 +100,12 @@ test('generated labels fit the schema limit', () => {
   assert.ok([...label].length <= max, 'label has ' + [...label].length + ' characters');
   assert.equal(autoLabel({ type: 'keys', steps: [k('b', { ctrl: true }), k('n')] }, max, 'text'), '^B n');
   assert.equal(autoLabel({ type: 'text', text: '' }, max, 'text'), 'text');
+  assert.equal(autoLabel({ type: 'modifier', mod: 'ctrl' }, max, 'text'), 'Ctrl');
+  assert.equal(autoLabel({ type: 'modifier', mod: 'alt' }, max, 'text'), 'Alt');
+  assert.equal(autoLabel({ type: 'keyboard' }, max, 'text'), '\u2328');
+  for (const mod of kameowSchema.modifiers) {
+    assert.ok([...autoLabel({ type: 'modifier', mod }, max, 'text')].length <= max, mod);
+  }
   assert.equal(autoLabel({ type: 'text', text: 'abcdefghijklmnopq' }, max, 'text'), 'abcdefghijkl…');
   const emoji = autoLabel({ type: 'text', text: repeat('\u{1F600}', 20) }, max, 'text');
   assert.equal([...emoji].length, 13, 'counts code points, not UTF-16 units');

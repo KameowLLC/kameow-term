@@ -26,9 +26,10 @@ Domain terms are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md); decisions are 
   - `access.go` — Cloudflare Access JWT verification (RS256, JWKS cache).
   - `*_test.go` — tests next to the code they cover.
 - `web/` — front end, plain JavaScript, embedded by `web/embed.go` (list new
-  files there). `input.js` (input encoding) and `store.js` (stored list
-  client) have no DOM access and are tested by `web/js_test.go`, which runs
-  `web/testdata/js/*.test.js` in goja; `app.js` is the DOM glue.
+  files there). `input.js` (input encoding), `store.js` (stored list
+  client) and `fonts.js` (proportional fonts) have no DOM access and are
+  tested by `web/js_test.go`, which runs `web/testdata/js/*.test.js` in goja;
+  `app.js` is the DOM glue.
   `macros.default.json` is the button set served before the first save.
 - `web/vendor/` — xterm.js and its fit addon. Do not edit.
 - `packaging/` — systemd unit template, `.deb`/`.rpm` packaging (`linux/`,
@@ -67,7 +68,7 @@ macOS 26 (`missing LC_UUID load command`). The web assets are embedded, so rebui
   dependencies need a strong reason.
 - Key button limits and key names live only in `internal/app/macros.go`; the page reads
   them from `/schema.js`. Never copy a limit into `web/`.
-- Put front-end logic in `input.js` or `store.js` (or a new DOM-free script
+- Put front-end logic in `input.js`, `store.js` or `fonts.js` (or a new DOM-free script
   loaded by `web/js_test.go`) and test it in `web/testdata/js/`; keep `app.js` to
   DOM and xterm.js glue.
 - User-facing text goes through `STRINGS` in `web/app.js`, in English and

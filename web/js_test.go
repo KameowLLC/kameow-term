@@ -14,7 +14,8 @@ import (
 
 // TestJS runs the front-end tests in testdata/js/*.test.js. Each file runs
 // in a fresh goja runtime with the page's DOM-free scripts loaded exactly as
-// the browser gets them: schema.js (from app.SchemaJS), input.js and store.js.
+// the browser gets them: schema.js (from app.SchemaJS), input.js, store.js and
+// fonts.js.
 // A test file calls test(name, fn); fn may be async. See
 // docs/adr/0001-front-end-tests-run-in-goja.md.
 func TestJS(t *testing.T) {
@@ -36,7 +37,7 @@ func runJSTestFile(t *testing.T, path string) {
 		}
 	}
 	run("schema.js", string(app.SchemaJS()))
-	for _, name := range []string{"input.js", "store.js"} {
+	for _, name := range []string{"input.js", "store.js", "fonts.js"} {
 		src, err := fs.ReadFile(web.FS, name)
 		if err != nil {
 			t.Fatal(err)
@@ -104,11 +105,12 @@ var assert = {
   ok: function (v, msg) { if (!v) throw new Error(msg || 'expected a truthy value'); },
 };
 
-// fakeServer imitates /api/macros: GET returns the list and its version tag,
-// PUT honours If-Match (412 on a stale tag). Set down to fail every request,
-// or dropETag to leave out the ETag header as some proxies do.
-function fakeServer(list) {
-  var srv = { list: list, version: 1, down: false, dropETag: false, rejectWith: null, puts: [] };
+// fakeServer imitates /api/macros: GET returns the stored configuration
+// (data, { rows }) and its version tag, PUT honours If-Match (412 on a stale
+// tag). Set down to fail every request, or dropETag to leave out the ETag
+// header as some proxies do.
+function fakeServer(data) {
+  var srv = { data: data, version: 1, down: false, dropETag: false, rejectWith: null, puts: [] };
   srv.tag = function () { return '"v' + srv.version + '"'; };
   function respond(status, body, withTag) {
     var headers = {};
@@ -126,12 +128,12 @@ function fakeServer(list) {
   }
   srv.fetch = function (url, opts) {
     if (srv.down) return Promise.reject(new Error('network down'));
-    if (!opts || !opts.method || opts.method === 'GET') return respond(200, JSON.stringify(srv.list), true);
+    if (!opts || !opts.method || opts.method === 'GET') return respond(200, JSON.stringify(srv.data), true);
     srv.puts.push(opts);
     if (srv.rejectWith) return respond(400, srv.rejectWith, false);
     var ifMatch = opts.headers['If-Match'];
     if (ifMatch && ifMatch !== srv.tag()) return respond(412, 'changed elsewhere', false);
-    srv.list = JSON.parse(opts.body);
+    srv.data = JSON.parse(opts.body);
     srv.version++;
     return respond(200, '{"ok":true}', true);
   };

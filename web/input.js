@@ -44,6 +44,15 @@
 
   const armed = (mods) => !!(mods && (mods.ctrl || mods.alt));
 
+  // releaseHidden releases every armed modifier that has no button in rows
+  // (its button was deleted or changed). Left armed, with nothing on screen to
+  // show it, it would turn the next typed character into a control character.
+  function releaseHidden(mods, rows) {
+    for (const name of Object.keys(mods)) {
+      if (!rows.some((row) => row.some((b) => b.type === 'modifier' && b.mod === name))) mods[name] = false;
+    }
+  }
+
   // typed encodes text typed on the keyboard. An armed sticky Ctrl/Alt
   // applies to a single typed character. Returns { data, usedMods }; the
   // caller releases the modifiers when usedMods is true.
@@ -55,9 +64,11 @@
   }
 
   // encodeButton encodes a key button. Armed sticky modifiers are added to
-  // the first step of a key button; text buttons ignore them.
+  // the first step of a key button; text buttons ignore them. Modifier and
+  // keyboard buttons send nothing: the page handles them.
   function encodeButton(button, mods, appCursor) {
     if (button.type === 'text') return button.text + (button.enter ? '\r' : '');
+    if (button.type !== 'keys') return '';
     return button.steps.map((s, i) => encodeKey(i === 0 && armed(mods)
       ? { ...s, ctrl: !!s.ctrl || !!mods.ctrl, alt: !!s.alt || !!mods.alt } : s, appCursor)).join('');
   }
@@ -73,6 +84,8 @@
 
   // autoLabel generates a button label that fits within maxLabel characters.
   function autoLabel(button, maxLabel, textFallback) {
+    if (button.type === 'modifier') return button.mod.charAt(0).toUpperCase() + button.mod.slice(1);
+    if (button.type === 'keyboard') return '\u2328';
     if (button.type === 'text') return clip(button.text, Math.min(13, maxLabel)) || textFallback;
     return clip(button.steps.map(stepLabel).join(' '), Math.min(24, maxLabel));
   }
@@ -142,5 +155,5 @@
     return out;
   }
 
-  root.kameowInput = { encodeKey, typed, encodeButton, stepLabel, autoLabel, createMouseEncoding, cellAt, keyFromInput, chunks };
+  root.kameowInput = { encodeKey, typed, encodeButton, releaseHidden, stepLabel, autoLabel, createMouseEncoding, cellAt, keyFromInput, chunks };
 })(globalThis);
