@@ -245,6 +245,37 @@ func TestHSTSOnlyOverHTTPS(t *testing.T) {
 	}
 }
 
+// A save answers with the stored buttons, exactly as the next load gives them.
+func TestSaveAnswersWithWhatIsStored(t *testing.T) {
+	ts, _ := newTestServer(t)
+	req, _ := http.NewRequest("PUT", ts.URL+"/api/macros",
+		strings.NewReader(`{"rows":[[{"type":"text","text":"a","enter":false,"label":"a"}],null]}`))
+	req.Header.Set("Origin", ts.URL)
+	put, putBody := send(t, req)
+	req, _ = http.NewRequest("GET", ts.URL+"/api/macros", nil)
+	get, getBody := send(t, req)
+	if put.StatusCode != 200 || putBody != getBody || !strings.Contains(putBody, `"label": "a"`) {
+		t.Errorf("PUT = %d %q, then GET = %q", put.StatusCode, putBody, getBody)
+	}
+	if tag := put.Header.Get("X-Macros-ETag"); tag == "" || tag != get.Header.Get("X-Macros-ETag") {
+		t.Errorf("tags: PUT %q, GET %q", tag, get.Header.Get("X-Macros-ETag"))
+	}
+}
+
+func send(t *testing.T, req *http.Request) (*http.Response, string) {
+	t.Helper()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp, string(body)
+}
+
 func TestTerminalRoundTrip(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	ts, _ := newTestServer(t)

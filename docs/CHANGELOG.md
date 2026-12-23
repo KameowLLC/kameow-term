@@ -60,6 +60,8 @@ All notable changes to this project are documented here. The format follows
   no longer closes the editor opened for the next one or loses its changes.
 - The key buttons no longer go back to how they were before a save when an
   older answer from the server arrives after it.
+- Changing a key button again right after saving it could fail with "changed in
+  the meantime" although nobody had changed it.
 - The form on the sign-in page works. It always answered "forbidden", so only the
   link from `-login-url` could sign a browser in.
 - Opening kameow-term from a link on another website no longer stops at the

@@ -7,6 +7,7 @@
   // X-Macros-ETag survives proxies that drop or rewrite ETag.
   const tagOf = (r) => r.headers.get('X-Macros-ETag') || r.headers.get('ETag') || '';
   const failure = async (r) => `${r.status} ${(await r.text()).trim()}`;
+  const isLayout = (d) => !!d && Array.isArray(d.rows) && !!d.rows.length && d.rows.every(Array.isArray);
 
   // createButtonStore keeps the rows of key buttons (an array of arrays of
   // buttons, stored as { rows }) and their version tag. shown is what to
@@ -18,7 +19,7 @@
   //   edit(pos, row)  → an edit of one button, see below
   //
   // commit applies update to a copy of the stored rows and saves it with
-  // If-Match, adopting the result only when the server accepts it. It never
+  // If-Match, adopting what the server stored only when it accepts. It never
   // writes a list that failed to load: it loads first and applies update to
   // what it got. update returns null when the list no longer holds what the
   // caller meant to change (it was reloaded in the background); commit then
@@ -34,18 +35,24 @@
     let asked = 0; // counts loads and saves
     let adopted = 0; // the one that rows came from
 
+    // adopt takes over rows that load or save number n got from the server,
+    // unless a later one was faster.
+    function adopt(n, newRows, newTag) {
+      if (n < adopted) return;
+      adopted = n;
+      rows = newRows;
+      tag = newTag;
+      loaded = true;
+    }
+
     async function load() {
       const n = ++asked;
       try {
         const r = await fetchFn('/api/macros');
         if (!r.ok) throw new Error(await failure(r));
         const data = await r.json();
-        if (!data || !Array.isArray(data.rows) || !data.rows.length || !data.rows.every(Array.isArray)) throw new Error('unexpected response');
-        if (n < adopted) return { ok: true };
-        adopted = n;
-        rows = data.rows;
-        tag = tagOf(r);
-        loaded = true;
+        if (!isLayout(data)) throw new Error('unexpected response');
+        adopt(n, data.rows, tagOf(r));
         return { ok: true };
       } catch (e) {
         return { ok: false, error: e.message };
@@ -78,9 +85,11 @@
           return { status: 'conflict' };
         }
         if (!r.ok) return { status: 'error', error: await failure(r) };
-        adopted = ++asked; // a load asked for before now may have read the old rows
-        rows = next;
-        tag = tagOf(r);
+        const n = ++asked; // a load asked for before now may have read the old rows
+        // The server's own spelling of the buttons, so that the next load does
+        // not make them look changed. The save counts even if this is lost.
+        const stored = await r.json().catch(() => null);
+        adopt(n, isLayout(stored) ? stored.rows : next, tagOf(r));
         return { status: 'saved' };
       } catch (e) {
         return { status: 'error', error: e.message };

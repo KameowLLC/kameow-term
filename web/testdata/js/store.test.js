@@ -258,6 +258,30 @@ test('an edit that finishes late does not affect the next one', async () => {
   assert.deepEqual(s.stored(), [['b', 'a', 'C']]);
 });
 
+// Regression: the page kept its own spelling of a saved button, so the next
+// reload made an open edit of it look changed on another device.
+test('a reload that brings nothing new does not make an edit stale', async () => {
+  const s = await loaded(['a', 'b']);
+  await s.store.edit({ row: 0, index: 0 }, 0).save({ type: 'text', text: 'A', enter: false, label: 'A' });
+  const edit = s.store.edit({ row: 0, index: 0 }, 0);
+  await s.store.load();
+  assert.equal((await edit.save(btn('AA'))).status, 'saved');
+  assert.deepEqual(s.stored(), [['AA', 'b']]);
+});
+
+test('a save counts even when its answer cannot be read', async () => {
+  const s = await loaded(['a']);
+  const put = s.srv.fetch;
+  const store = createButtonStore(async (url, opts) => {
+    const r = await put(url, opts);
+    return opts ? { ...r, json: () => Promise.reject(new Error('cut off')) } : r;
+  });
+  await store.load();
+  assert.equal((await store.commit(add(btn('b')))).status, 'saved');
+  assert.deepEqual(shape(store.rows), [['a', 'b']]);
+  assert.equal((await store.commit(add(btn('c')))).status, 'saved', 'with the new tag');
+});
+
 test('an edit applies only while its button is where it was', async () => {
   const elsewhere = [rowsOf(['b', 'a'], ['c']), rowsOf(['a', 'x'], ['c']), rowsOf(['a']), rowsOf(['a'], ['b'])];
   for (const rows of elsewhere) {

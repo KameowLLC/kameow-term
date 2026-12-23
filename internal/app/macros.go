@@ -279,34 +279,34 @@ func (s *macroStore) parse(data []byte) (layout, error) {
 	return l, validateLayout(l)
 }
 
-// save stores l and returns the new ETag. When ifMatch is not empty it
+// save stores l and returns its stored form. When ifMatch is not empty it
 // must equal the ETag of the stored configuration, or errMacrosChanged is
 // returned and nothing is written.
-func (s *macroStore) save(l layout, ifMatch string) (string, error) {
+func (s *macroStore) save(l layout, ifMatch string) ([]byte, error) {
 	data, err := marshalLayout(l)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ifMatch != "" {
 		cur, err := s.loadLocked()
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		// Proxies such as Cloudflare weaken ETags when they compress a
 		// response, so a W/ prefix is ignored.
 		if etag(cur) != strings.TrimPrefix(strings.TrimSpace(ifMatch), "W/") {
-			return "", errMacrosChanged
+			return nil, errMacrosChanged
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := writeFileAtomic(s.path, data); err != nil {
-		return "", err
+		return nil, err
 	}
-	return etag(data), nil
+	return data, nil
 }
 
 // writeFileAtomic replaces path with data. The temporary file gets a random
