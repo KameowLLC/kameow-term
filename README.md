@@ -29,9 +29,9 @@ token. Whoever gets in has a shell as the user running it, so read
   wheel events.
 - **Copy on a phone.** Tap **Copy** to select and copy terminal text,
   scrollback included.
-- **Chinese text without gaps.** Chinese characters fill exactly two
-  terminal cells. Tap **⚙** to pick another font; besides the system font,
-  only fonts that line up this way on your device are offered.
+- **Chinese text without gaps.** The bundled fonts are half as wide as a
+  Chinese character, so Chinese and English line up without either being
+  resized. Tap **⚙** to pick the font and its size.
 - **Shared configuration.** Buttons are stored on the server, so every device
   sees the same set. A save that would overwrite an edit from another device
   is refused, and the page reloads the current set.
@@ -102,8 +102,13 @@ go test -race ./...
 
 The front end in [`web/`](web) is plain JavaScript, embedded at build time, so
 rebuild after changing it. [`web/vendor/`](web/vendor) holds
-[xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 and its fit addon 0.10.0,
-unmodified apart from removing the source-map comment. Do not edit it.
+[xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 and its addons fit 0.10.0 and
+unicode11 0.8.0, unmodified apart from removing the source-map comment, and
+parts of the fonts
+[Iosevka Charon Mono](https://github.com/be5invis/Iosevka),
+[M PLUS 1 Code](https://github.com/coz-m/MPLUS_FONTS) and
+[Inconsolata](https://github.com/cyrealtype/Inconsolata), unmodified. Do not
+edit it.
 
 ## Repository layout
 
@@ -112,7 +117,7 @@ unmodified apart from removing the source-map comment. Do not edit it.
 ├── cmd/kameow-term/   # the executable: only calls internal/app
 ├── internal/app/      # the server: config, admission, session, macros, access, tests
 ├── web/               # front end, embedded into the binary (web/embed.go)
-│   ├── vendor/        # xterm.js; do not edit
+│   ├── vendor/        # xterm.js and the terminal fonts; do not edit
 │   └── testdata/js/   # front-end tests, run by go test
 ├── docs/              # usage, deployment, glossary, changelog; adr/ holds decisions
 ├── issues/            # tracked problems

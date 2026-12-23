@@ -118,6 +118,9 @@ is at that moment, in a window where the browser can select it. On a touch
 screen, hold your finger on a word, drag the handles, then tap **Copy**.
 **Copy all** takes everything. The page says whether it worked.
 
+The text has the terminal's font and columns, so tables stay aligned. It is
+slightly smaller where a full row would not fit in the window otherwise.
+
 - The scrollback is included, up to 5000 lines. The window opens where the
   terminal is scrolled to.
 - A line the terminal wrapped is copied as one line. Lines that a program
@@ -150,31 +153,36 @@ are in English only.
 
 ## Font
 
-A Chinese character takes two terminal cells. Most monospaced fonts have no
-Chinese characters, so the browser borrows them from the system's Chinese
-font, which is narrower than two cells: that leaves a gap after every
-character. kameow-term therefore resizes the system Chinese font (PingFang
-on Apple devices, Microsoft JhengHei on Windows, Noto Sans CJK on Android and
-Linux) so that it fills exactly two cells. Chinese characters then look a
-little larger than Latin ones.
+Tap **⚙** to choose the terminal's font and its size, from 10 to 24 pixels. Both
+apply at once, without ending the shell, and are stored in the browser, so each
+device keeps its own.
 
-Tap **⚙** to choose another font. Besides the system font, the menu lists only
-fonts that are installed on the device and line up exactly: a Chinese character as wide as
-two Latin characters, measured in the browser. Fonts that are drawn that way
-already, such as Sarasa Mono TC or Noto Sans Mono CJK TC, are used as they
-are. The choice is stored in the browser, so each device keeps its own.
+A Chinese character takes two terminal cells. In most monospaced fonts two
+cells are wider than a Chinese character, which leaves a gap after every
+character. kameow-term therefore comes with fonts whose letters are exactly half
+as wide as a Chinese character:
 
-If the browser cannot resize fonts (it needs `size-adjust`, Safari 17 or a
-current Chrome or Firefox) and has no such font installed, the menu has only
-the system font, and the terminal uses it as before.
+- **Iosevka Charon Mono**, the default: narrow and tall.
+- **M PLUS 1 Code**: rounder, with a heavier bold.
+- **Inconsolata**: smaller letters and lower rows, so more rows fit.
 
-In Safari the system font (SF Mono) has Chinese characters of its own, which
-cannot be resized. The menu marks it as having gaps, and the terminal uses
-Menlo unless you choose otherwise.
+The Chinese characters are those of the device (PingFang on Apple devices,
+Microsoft JhengHei on Windows, Noto Sans CJK on Android and Linux), at their
+normal size. The bundled fonts have Latin letters, and share box-drawing
+characters and Braille patterns. Everything else, such as arrows, check marks,
+Greek and Cyrillic, comes from the system's monospaced font, whose characters are
+a little wider and can touch the next one.
+
+The menu also lists the system font, marked when it leaves gaps, and the fonts
+installed on the device that line up in the same way, such as Sarasa Mono TC,
+Noto Sans Mono CJK TC or MingLiU. Safari does not show web pages the fonts you
+installed yourself, so on an iPhone there are only the bundled ones and the
+system font.
 
 Only Chinese characters are measured. Korean, and in Safari also Japanese kana,
 can still be smaller and have gaps.
 
-This fixes gaps, not width disagreements: characters such as emoji or `※`
-can still be counted as one cell by a program and two by the terminal (or the
-other way round), which shifts the rest of the line.
+An emoji takes two cells, as in tmux and most programs. Emoji made of several
+characters, such as families, flags or a heart with a color, and characters such
+as `※` can still be counted differently by a program than by the terminal, which
+shifts the rest of the line.

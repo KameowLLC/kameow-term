@@ -32,7 +32,7 @@ Domain terms are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md); decisions are 
   `web/js_test.go`, which runs `web/testdata/js/*.test.js` in goja; `app.js` is
   the DOM glue.
   `macros.default.json` is the button set served before the first save.
-- `web/vendor/` — xterm.js and its fit addon. Do not edit.
+- `web/vendor/` — xterm.js, two of its addons and the terminal fonts. Do not edit.
 - `packaging/` — systemd unit template, `.deb`/`.rpm` packaging (`linux/`,
   nfpm, run by the release workflow) and Homebrew formula.
 - `issues/` — tracked problems (see [Issues](#issues)).
@@ -61,8 +61,8 @@ from. `release-check.yml` looks for known vulnerabilities in the newest
 release, once a week.
 
 Dependabot opens one pull request a month for the Go modules and one for the
-actions. A new version of a module or of xterm.js also goes into
-`third_party/README.md`, and that of xterm.js into `ci.yml`. Raise the versions
+actions. A new version of a module, of xterm.js or of a font also goes into
+`third_party/README.md`, and those of xterm.js and the fonts into `ci.yml`. Raise the versions
 of gitleaks, govulncheck, nfpm and goja by hand: Dependabot does not see the
 first three, and goja has no tagged releases. Newer goja versions can need a
 newer Go than `go.mod` allows; do not take those.

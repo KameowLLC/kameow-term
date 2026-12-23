@@ -139,6 +139,10 @@ jobs:
       # The versions in third_party/README.md.
       XTERM: 5.5.0
       ADDON_FIT: 0.10.0
+      ADDON_UNICODE11: 0.8.0
+      IOSEVKA: 5.3.1
+      MPLUS: 5.3.2
+      INCONSOLATA: 5.3.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -146,14 +150,20 @@ jobs:
       - name: Download the packages
         run: >-
           npm install --prefix "$RUNNER_TEMP/npm" --ignore-scripts --no-audit --no-fund
-          "@xterm/xterm@$XTERM" "@xterm/addon-fit@$ADDON_FIT"
+          "@xterm/xterm@$XTERM" "@xterm/addon-fit@$ADDON_FIT" "@xterm/addon-unicode11@$ADDON_UNICODE11"
+          "@fontsource/iosevka-charon-mono@$IOSEVKA" "@fontsource/m-plus-1-code@$MPLUS"
+          "@fontsource/inconsolata@$INCONSOLATA"
       - name: Compare the copies with them
         run: |
-          packages="$RUNNER_TEMP/npm/node_modules/@xterm"
+          packages="$RUNNER_TEMP/npm/node_modules"
           # The copies leave out the line that names the source map.
-          same() { grep -v '^//# sourceMappingURL=' "$packages/$1" | cmp - "web/vendor/$2"; }
+          same() { grep -v '^//# sourceMappingURL=' "$packages/@xterm/$1" | cmp - "web/vendor/$2"; }
           same xterm/lib/xterm.js xterm.js
           same xterm/css/xterm.css xterm.css
           same addon-fit/lib/addon-fit.js addon-fit.js
+          same addon-unicode11/lib/addon-unicode11.js addon-unicode11.js
+          for font in web/vendor/*.woff2; do
+            cmp "$packages"/@fontsource/*/files/"${font##*/}" "$font"
+          done
       - name: Check for known vulnerabilities
         run: npm audit --prefix "$RUNNER_TEMP/npm"
