@@ -43,6 +43,8 @@ All notable changes to this project are documented here. The format follows
 - `-no-auth` is refused together with `-allowed-host`. Behind a tunnel it gave
   a shell to everyone who could reach that host name. Leave it out and sign in
   once, or use `-access-team` and `-access-aud`.
+- Over HTTPS, browsers are told to open the host name only over HTTPS for a year
+  (HSTS). It applies to every port of that name.
 
 ### Fixed
 
@@ -58,9 +60,17 @@ All notable changes to this project are documented here. The format follows
   no longer closes the editor opened for the next one or loses its changes.
 - The key buttons no longer go back to how they were before a save when an
   older answer from the server arrives after it.
+- The form on the sign-in page works. It always answered "forbidden", so only the
+  link from `-login-url` could sign a browser in.
+- Opening kameow-term from a link on another website no longer stops at the
+  sign-in page when the browser is signed in.
 
 ### Security
 
+- Over HTTPS, a plain HTTP page on the same host name can no longer open a
+  terminal or save key buttons. Someone in control of the network the browser is
+  on could have used such a page to get a shell. Behind a proxy other than
+  Cloudflare, see [Behind another proxy](deployment.md#behind-another-proxy).
 - Escape characters are removed from pasted text when the shell asks for
   bracketed paste. Text copied from a web page could end the paste early and
   run the rest at once.

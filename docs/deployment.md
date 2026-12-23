@@ -41,6 +41,18 @@ kameow-term checks the signature (RS256, with keys fetched from the team's
 certs endpoint and cached), the issuer, the audience and the validity period.
 Access then is the sign-in, and no login token is used.
 
+## Behind another proxy
+
+Another HTTPS proxy works too. It must pass the `Host` header on, and set
+`X-Forwarded-Proto` to the scheme the browser used, replacing whatever the
+client sent. Cloudflare does both. Without that header kameow-term cannot tell
+that the browser came over HTTPS, and then does not refuse plain HTTP pages on
+the same host name, mark the login cookie `Secure` or send HSTS.
+
+HSTS makes a browser that has opened the host name over HTTPS refuse plain HTTP
+for it, on every port, for a year. To reach the same machine over plain HTTP as
+well, use its IP address or another name.
+
 ## On a local network
 
 Without a proxy, kameow-term can listen on your LAN address. It then serves

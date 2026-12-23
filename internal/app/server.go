@@ -77,22 +77,38 @@ func secureHeaders(next http.Handler) http.Handler {
 			"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
+		// Not "no-referrer": browsers then send the sign-in form with
+		// "Origin: null", which sameOrigin refuses.
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
+		if overHTTPS(r) {
+			// From now on the browser opens this host only over https, so
+			// nobody on its network can answer for http://<this host>.
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
 
+// overHTTPS reports whether the browser reached kameow-term over https,
+// directly or through a proxy that says so. A page cannot set this header on
+// a WebSocket or a form, and a client that forges it only restricts itself.
+func overHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
 // sameOrigin reports whether a state-changing request or WebSocket upgrade
 // was issued by a page served from this very host. It stops other websites
-// from riding on the user's authenticated session.
+// from riding on the user's authenticated session. Over https, an http page
+// on the same host is another website: anyone on the user's network can serve
+// it, and some browsers (Safari) send even a SameSite=Strict cookie from it.
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return false
 	}
 	u, err := url.Parse(origin)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") &&
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http" && !overHTTPS(r)) &&
 		u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }
 

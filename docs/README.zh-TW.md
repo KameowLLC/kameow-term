@@ -59,6 +59,10 @@ Debian、Ubuntu、Fedora 和 RHEL 系統也可以從同一個頁面下載 `.deb`
   主機名稱使用時不受影響。在多人共用的機器上，請開 Access 驗證或使用專屬主機名稱，並且不要用已登入的瀏覽器瀏覽其他本機服務。
 - `-no-auth` 會關掉登入權杖，只允許搭配 loopback 位址，也不能和 `-allowed-host` 一起用（否則連得到那個主機名稱的人都能拿到你的 shell）。
   這時本機任何帳號或程式仍然能拿到你的 shell，只適合在單人機器上測試。
+- WebSocket 連線和寫入只接受同一個網站的頁面。經由 HTTPS 使用時，同一個主機名稱的 `http://` 頁面也算別的網站，
+  因為同一個網路上的人都能冒充它；瀏覽器也會被要求以後只用 HTTPS 開這個主機名稱（HSTS）。
+  放在代理後面時需要 `X-Forwarded-Proto` 標頭，Cloudflare 會送；其他代理見
+  [Behind another proxy](deployment.md#behind-another-proxy)。
 - 預設只聽 loopback，也就是只有本機連得到；要聽其他位址必須加 `-allow-remote`。
   這時可以用 `-allow-ip` 設定 IP 白名單（例如 `-allow-ip 192.168.1.0/24,10.0.0.5`），
   其他位址連進來一律 403，連登入頁都看不到，名單內的位址仍然要登入。只檢查連線本身的位址，

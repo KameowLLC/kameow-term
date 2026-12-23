@@ -108,8 +108,7 @@ func loginURLs(cfg config, token string) []string {
 	return urls
 }
 
-// setAuthCookie logs the browser in. Secure is set when the browser reached
-// kameow-term over https, directly or through a proxy that says so.
+// setAuthCookie logs the browser in.
 func setAuthCookie(w http.ResponseWriter, r *http.Request, token string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     authCookie,
@@ -117,7 +116,7 @@ func setAuthCookie(w http.ResponseWriter, r *http.Request, token string) {
 		Path:     "/",
 		MaxAge:   cookieLifetime,
 		HttpOnly: true,
-		Secure:   r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
+		Secure:   overHTTPS(r),
 		SameSite: http.SameSiteStrictMode,
 	})
 }

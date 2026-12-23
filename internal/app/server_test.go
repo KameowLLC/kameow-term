@@ -175,6 +175,76 @@ func TestWebSocketOrigin(t *testing.T) {
 	}
 }
 
+// A page is this site only if scheme, name and port are all the same. The
+// scheme matters behind an https proxy: anyone on the user's network can serve
+// http://<this host>, and some browsers send the sign-in cookie from there.
+func TestOriginMustMatchSchemeHostAndPort(t *testing.T) {
+	ts, _ := newTestServer(t)
+	host := strings.TrimPrefix(ts.URL, "http://")
+	name, _, _ := strings.Cut(host, ":")
+	for _, c := range []struct {
+		origin, forwardedProto string
+		want                   bool
+	}{
+		{"http://" + host, "", true},
+		{"http://" + host, "http", true},
+		{"https://" + host, "https", true},
+		{"https://" + host, "", true}, // an https proxy that does not say so
+		{"http://" + host, "https", false},
+		{"http://" + host, "HTTPS", false},
+		{"http://" + name + ":1", "", false},
+		{"http://" + name, "", false},
+		{"ftp://" + host, "", false},
+		{"null", "", false},
+		{"null", "https", false},
+		{"", "", false},
+	} {
+		h := http.Header{}
+		hdr := map[string]string{}
+		if c.origin != "" {
+			h.Set("Origin", c.origin)
+			hdr["Origin"] = c.origin
+		}
+		if c.forwardedProto != "" {
+			h.Set("X-Forwarded-Proto", c.forwardedProto)
+			hdr["X-Forwarded-Proto"] = c.forwardedProto
+		}
+		conn, resp, err := websocket.DefaultDialer.Dial("ws://"+host+"/ws", h)
+		if err == nil {
+			conn.Close()
+		} else if resp == nil || resp.StatusCode != http.StatusForbidden {
+			t.Errorf("origin %q, proto %q: upgrade: %v, %v", c.origin, c.forwardedProto, resp, err)
+		}
+		if (err == nil) != c.want {
+			t.Errorf("origin %q, proto %q: WebSocket opened = %v, want %v", c.origin, c.forwardedProto, err == nil, c.want)
+		}
+		want := http.StatusForbidden
+		if c.want {
+			want = http.StatusOK
+		}
+		if got := request(t, "PUT", ts.URL+"/api/macros", "", hdr, `{"rows":[[]]}`).StatusCode; got != want {
+			t.Errorf("origin %q, proto %q: PUT = %d, want %d", c.origin, c.forwardedProto, got, want)
+		}
+	}
+}
+
+// Over https the browser is told never to open this host over http again, so
+// nobody on the network can stand in for it. Every answer says so, refusals too.
+func TestHSTSOnlyOverHTTPS(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for _, c := range []struct{ host, proto, want string }{
+		{"", "", ""},
+		{"", "http", ""},
+		{"", "https", "max-age=31536000"},
+		{"evil.example", "https", "max-age=31536000"},
+	} {
+		resp := request(t, "GET", ts.URL+"/", c.host, map[string]string{"X-Forwarded-Proto": c.proto}, "")
+		if got := resp.Header.Get("Strict-Transport-Security"); got != c.want {
+			t.Errorf("host %q, proto %q: Strict-Transport-Security = %q, want %q", c.host, c.proto, got, c.want)
+		}
+	}
+}
+
 func TestTerminalRoundTrip(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	ts, _ := newTestServer(t)

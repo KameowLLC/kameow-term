@@ -153,7 +153,11 @@ edit it.
   [On a local network](docs/deployment.md#on-a-local-network).
 - **Same-origin checks.** WebSocket upgrades and writes are rejected unless the
   `Origin` header matches the request host, so another website cannot use your
-  authenticated browser.
+  authenticated browser. Over HTTPS, a plain HTTP page on the same host name
+  counts as another website, since anyone on your network can serve it, and
+  browsers are told to open that host name only over HTTPS (HSTS). Behind a
+  proxy this needs the `X-Forwarded-Proto` header, which Cloudflare sends; see
+  [Behind another proxy](docs/deployment.md#behind-another-proxy).
 - **Host check against DNS rebinding.** Without Access verification, only
   `localhost`, IP addresses and the names given with `-allowed-host` are
   accepted in the `Host` header. Otherwise a website whose domain is re-pointed
