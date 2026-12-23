@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows
 - A language menu in the settings: *Automatic* (the browser's first language,
   as before), *English* or *繁體中文*. It applies at once, without ending the
   shell, and is kept per device.
+- **Copy**, after the last key button, opens the terminal's text, scrollback
+  included, so it can be selected on a touch screen and copied to the
+  clipboard, in part or as a whole. Lines the terminal wrapped are copied as
+  one line. It also works over plain HTTP.
 
 ### Changed
 
