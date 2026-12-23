@@ -51,6 +51,21 @@ standard library APIs. Go 1.22 is not enough: its cgo builds do not start on
 macOS 26 (`missing LC_UUID load command`). The web assets are embedded, so rebuild after editing
 `web/`. Use a scratch `-macros` path for throwaway runs.
 
+CI (`.github/workflows/ci.yml`) runs on every pull request, on every push to
+`main` and once a week. Besides the checks above it builds and installs the
+Linux packages, scans the whole history for secrets (gitleaks; known false
+alarms are listed in `.gitleaks.toml`), looks for known vulnerabilities
+(govulncheck), and compares `web/vendor/` with the npm packages it was copied
+from. `release-check.yml` looks for known vulnerabilities in the newest
+release, once a week.
+
+Dependabot opens one pull request a month for the Go modules and one for the
+actions. A new version of a module or of xterm.js also goes into
+`third_party/README.md`, and that of xterm.js into `ci.yml`. Raise the versions
+of gitleaks, govulncheck, nfpm and goja by hand: Dependabot does not see the
+first three, and goja has no tagged releases. Newer goja versions can need a
+newer Go than `go.mod` allows; do not take those.
+
 ## Rules
 
 - Keep these protections intact, and add a test whenever you touch them:

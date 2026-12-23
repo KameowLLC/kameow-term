@@ -1,0 +1,13 @@
+# The gitleaks scan in CI: its default rules, without two known false alarms.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The made-up login token in the tests"
+regexes = ['''^0123456789abcdef0123456789abcdef0123456789a$''']
+
+[[allowlists]]
+description = "Minified code; CI compares these files with the published packages"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)web/vendor/''']
