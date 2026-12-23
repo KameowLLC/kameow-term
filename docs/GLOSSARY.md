@@ -32,8 +32,9 @@ conditional, so a stale device cannot overwrite a newer list.
 
 **Stored list client** (`kameowStore`, `web/store.js`): the page's copy of
 the stored list and the rules for changing it: never save a list that failed
-to load, adopt a change only once saved, reload on conflict; and the row
-edits (move a button, add or remove a row) applied to it.
+to load, adopt a change only once saved, reload on conflict; adding and
+removing rows; and the *edit* of one key button, which keeps its own position
+and applies only while the button is still there.
 
 **Proportional font** (`kameowFonts`, `web/fonts.js`): a terminal font in
 which a Chinese character is exactly as wide as two Latin characters, so it

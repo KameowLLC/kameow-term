@@ -312,9 +312,10 @@
     layout(); // the number of rows sets the terminal's height
   }
 
-  function report(msg) {
+  // report shows a message in the editor, or in the terminal.
+  function report(msg, inEditor = dlg.open) {
     msg = msg.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
-    if (dlg.open) $('edError').textContent = msg;
+    if (inEditor) $('edError').textContent = msg;
     else term.write(`\r\n\x1b[31m[${msg}]\x1b[0m\r\n`);
   }
 
@@ -326,26 +327,32 @@
     renderRows();
   }
 
-  // commit saves a change and reports the outcome. Returns true when saved.
-  async function commit(update) {
-    const r = await store.commit(update);
-    if (r.status === 'busy') return false; // a double tap; the first one is still saving
+  // commit saves a change to the rows and shows the outcome.
+  async function commit(update) { showOutcome(await store.commit(update), null); }
+
+  // showOutcome draws the rows after a commit and reports a failure. of is the
+  // edit it belongs to, if any. A slow save can end when the editor is closed or
+  // shows another edit: that one is left alone. Returns true when of was saved
+  // and is still in the editor.
+  function showOutcome(r, of) {
+    // busy is a double tap: the first one is still saving.
+    if (r.status === 'busy' || r.status === 'unchanged') return false;
     renderRows();
-    if (r.status === 'saved') return true;
+    const inEditor = dlg.open && of === edit;
+    if (inEditor) $('edError').textContent = '';
+    if (r.status === 'saved') return inEditor;
     if (r.status === 'conflict' || r.status === 'stale') {
-      dlg.close();
-      report(t(r.status));
+      if (inEditor) dlg.close();
+      report(t(r.status), false);
     } else {
-      report(`${t('saveFailed')}: ${r.error}`);
+      report(`${t('saveFailed')}: ${r.error}`, inEditor);
     }
     return false;
   }
 
   // ---------- editor ----------
   const dlg = $('editor');
-  let edPos = null; // { row, index } of the button being edited; null for a new one
-  let edRow = 0; // the row a new button goes to unless the Row menu says otherwise
-  let edOriginal = null; // the button as it was when the editor opened (JSON)
+  let edit = null; // what the editor is editing (store.edit); a new one each time it opens
   let edType = 'keys'; // 'keys', 'text' or 'special' (a modifier or keyboard button)
   let edSteps = [];
 
@@ -430,10 +437,8 @@
 
   // openEditor edits the button at pos, or adds one to row when pos is null.
   function openEditor(pos, row) {
-    edPos = pos;
-    edRow = row;
-    const m = pos ? store.rows[pos.row][pos.index] : null;
-    edOriginal = m ? JSON.stringify(m) : null;
+    edit = store.edit(pos, row);
+    const m = edit.button;
     $('edTitle').textContent = m ? t('editKey') : t('addKey');
     edSteps = m && m.type === 'keys' ? m.steps.map((s) => ({ ...s })) : [{ ctrl: true, key: '' }];
     $('edText').value = m && m.type === 'text' ? m.text : '';
@@ -467,38 +472,23 @@
   });
   $('cancel').addEventListener('click', () => dlg.close());
 
-  // An edit applies only while the button is still where the editor found it.
-  const still = (rows) => !edPos || kameowStore.holds(rows, edPos, edOriginal);
+  // submit runs change on the edit in the editor; with close, the editor
+  // closes once that is saved.
+  async function submit(change, close) {
+    const e = edit;
+    if (showOutcome(await change(e), e) && close) dlg.close();
+  }
 
-  $('save').addEventListener('click', async () => {
+  $('save').addEventListener('click', () => {
     const d = draft();
     if (isEmpty(d)) return;
     d.label = $('edLabel').value.trim() || autoLabel(d);
-    const pos = edPos;
-    const row = $('edRow').value === '' ? edRow : Number($('edRow').value);
-    const ok = await commit((rows) => (still(rows) ? kameowStore.putButton(rows, pos, row, d) : null));
-    if (ok) dlg.close();
+    const row = $('edRow').value; // empty while the stored rows are not loaded
+    submit((e) => e.save(d, row === '' ? undefined : Number(row)), true);
   });
-
-  $('del').addEventListener('click', async () => {
-    const pos = edPos;
-    const ok = await commit((rows) => (pos && still(rows) ? kameowStore.removeButton(rows, pos) : null));
-    if (ok) dlg.close();
-  });
-
-  // move swaps the button with its neighbour in the same row.
-  async function move(delta) {
-    const pos = edPos;
-    const row = pos && store.rows[pos.row];
-    if (!row || pos.index + delta < 0 || pos.index + delta >= row.length) return;
-    const ok = await commit((rows) => (still(rows) ? kameowStore.swapButtons(rows, pos, delta) : null));
-    if (ok) {
-      edPos = { row: pos.row, index: pos.index + delta };
-      edOriginal = JSON.stringify(store.rows[edPos.row][edPos.index]);
-    }
-  }
-  $('moveL').addEventListener('click', () => move(-1));
-  $('moveR').addEventListener('click', () => move(1));
+  $('del').addEventListener('click', () => submit((e) => e.remove(), true));
+  $('moveL').addEventListener('click', () => submit((e) => e.move(-1)));
+  $('moveR').addEventListener('click', () => submit((e) => e.move(1)));
 
   // ---------- settings ----------
   const setDlg = $('settings');

@@ -15,6 +15,7 @@
   //
   //   load()          → { ok: true } | { ok: false, error }
   //   commit(update)  → { status: 'saved' | 'conflict' | 'stale' | 'busy' | 'error', error? }
+  //   edit(pos, row)  → an edit of one button, see below
   //
   // commit applies update to a copy of the stored rows and saves it with
   // If-Match, adopting the result only when the server accepts it. It never
@@ -80,18 +81,48 @@
       }
     }
 
+    // edit starts an edit of the button at pos ({ row, index }), or of a new
+    // one for row when pos is null. Its save, remove and move are commits
+    // that apply only while the button is still where the edit found or moved
+    // it; otherwise they report 'stale'. Every edit keeps its own position, so
+    // one that is still being saved cannot affect the next.
+    //
+    //   button            the button as it was, or null for a new one
+    //   save(button, to)  stores button, in row to if given
+    //   remove()
+    //   move(delta)       swaps places within the row; 'unchanged' at its end
+    function edit(pos, row) {
+      const button = pos ? rows[pos.row][pos.index] : null;
+      const original = JSON.stringify(button);
+      const inPlace = (rs) => holds(rs, pos, original);
+      return {
+        button,
+        save: (b, to = row) => commit((rs) => (!pos || inPlace(rs) ? putButton(rs, pos, to, b) : null)),
+        remove: () => commit((rs) => (inPlace(rs) ? removeButton(rs, pos) : null)),
+        async move(delta) {
+          const to = pos && { row: pos.row, index: pos.index + delta };
+          if (inPlace(rows) && !rows[to.row][to.index]) return { status: 'unchanged' };
+          const r = await commit((rs) => (inPlace(rs) ? swapButtons(rs, pos, to) : null));
+          if (r.status === 'saved') pos = to;
+          return r;
+        },
+      };
+    }
+
     return {
       get rows() { return rows; },
       get shown() { return loaded ? rows : fallback; },
       get loaded() { return loaded; },
       load,
       commit,
+      edit,
     };
   }
 
-  // Row edits for commit's update. Each takes the copy of the rows that
-  // commit passes, changes it and returns it, or returns null when the
-  // change no longer applies. A position is { row, index }.
+  // Changes for commit's update. Each takes the copy of the rows that commit
+  // passes, changes it and returns it, or returns null when the change no
+  // longer applies. A position is { row, index }. The page uses addRow and
+  // removeRow; the button changes are for edit.
 
   // holds reports whether rows still has, at pos, the button that was there
   // as original (its JSON): a background reload may have changed the rows.
@@ -117,12 +148,11 @@
     return rows;
   }
 
-  // swapButtons swaps the button at pos with its neighbour delta places away in the same row.
-  function swapButtons(rows, pos, delta) {
-    const row = rows[pos.row];
-    const j = pos.index + delta;
-    if (j < 0 || j >= row.length) return null;
-    [row[pos.index], row[j]] = [row[j], row[pos.index]];
+  // swapButtons swaps the buttons at a and b, two positions in the same row.
+  function swapButtons(rows, a, b) {
+    const row = rows[a.row];
+    if (!row[b.index]) return null;
+    [row[a.index], row[b.index]] = [row[b.index], row[a.index]];
     return rows;
   }
 
@@ -144,5 +174,5 @@
     return rows;
   }
 
-  root.kameowStore = { createButtonStore, holds, putButton, removeButton, swapButtons, addRow, removeRow };
+  root.kameowStore = { createButtonStore, addRow, removeRow };
 })(globalThis);

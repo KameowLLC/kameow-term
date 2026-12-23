@@ -1,5 +1,5 @@
 // Tests for web/store.js against a fake /api/macros.
-const { createButtonStore, holds, putButton, removeButton, swapButtons, addRow, removeRow } = kameowStore;
+const { createButtonStore, addRow, removeRow } = kameowStore;
 const btn = (label) => ({ label: label, type: 'text', text: label });
 // one stores buttons in a single row, as the server does.
 const one = (...buttons) => ({ rows: [buttons] });
@@ -160,19 +160,78 @@ test('until a load succeeds the server\'s fallback row is shown, but never saved
 const rowsOf = (...rows) => rows.map((r) => r.map(btn));
 const shape = (rows) => rows && rows.map(labels);
 
-test('putButton replaces in place, moves to the end of another row, or appends', () => {
-  assert.deepEqual(shape(putButton(rowsOf(['a', 'b'], ['c']), { row: 0, index: 0 }, 0, btn('A'))), [['A', 'b'], ['c']]);
-  assert.deepEqual(shape(putButton(rowsOf(['a', 'b'], ['c']), { row: 0, index: 0 }, 1, btn('A'))), [['b'], ['c', 'A']]);
-  assert.deepEqual(shape(putButton(rowsOf(['a'], []), null, 1, btn('n'))), [['a'], ['n']]);
-  assert.equal(putButton(rowsOf(['a']), null, 1, btn('n')), null, 'no such row');
+// An edit of one button, as the editor does it.
+async function loaded(...rows) {
+  const srv = fakeServer({ rows: rowsOf(...rows) });
+  const store = createButtonStore(srv.fetch);
+  await store.load();
+  return { srv, store, stored: () => shape(srv.data.rows) };
+}
+
+test('an edit replaces its button in place, or moves it to the end of another row', async () => {
+  let s = await loaded(['a', 'b'], ['c']);
+  const edit = s.store.edit({ row: 0, index: 0 }, 0);
+  assert.equal(edit.button.label, 'a');
+  assert.equal((await edit.save(btn('A'))).status, 'saved');
+  assert.deepEqual(s.stored(), [['A', 'b'], ['c']]);
+  s = await loaded(['a', 'b'], ['c']);
+  await s.store.edit({ row: 0, index: 0 }, 0).save(btn('A'), 1);
+  assert.deepEqual(s.stored(), [['b'], ['c', 'A']]);
 });
 
-test('removeButton and swapButtons stay within the row', () => {
-  assert.deepEqual(shape(removeButton(rowsOf(['a', 'b'], ['c']), { row: 0, index: 1 })), [['a'], ['c']]);
-  assert.deepEqual(shape(swapButtons(rowsOf(['a', 'b', 'c']), { row: 0, index: 1 }, -1)), [['b', 'a', 'c']]);
-  assert.deepEqual(shape(swapButtons(rowsOf(['a', 'b', 'c']), { row: 0, index: 1 }, 1)), [['a', 'c', 'b']]);
-  assert.equal(swapButtons(rowsOf(['a', 'b'], ['c']), { row: 0, index: 1 }, 1), null, 'not into the next row');
-  assert.equal(swapButtons(rowsOf(['a']), { row: 0, index: 0 }, -1), null);
+test('an edit of a new button appends it', async () => {
+  const s = await loaded(['a'], []);
+  const edit = s.store.edit(null, 1);
+  assert.equal(edit.button, null);
+  assert.equal((await edit.save(btn('n'), 5)).status, 'stale', 'no such row');
+  assert.equal((await edit.save(btn('n'))).status, 'saved');
+  assert.deepEqual(s.stored(), [['a'], ['n']]);
+});
+
+test('an edit removes its button', async () => {
+  const s = await loaded(['a', 'b'], ['c']);
+  assert.equal((await s.store.edit({ row: 0, index: 1 }, 0).remove()).status, 'saved');
+  assert.deepEqual(s.stored(), [['a'], ['c']]);
+  assert.equal((await s.store.edit(null, 0).remove()).status, 'stale', 'a new button is not stored yet');
+});
+
+test('an edit follows its button when it moves, and stays within the row', async () => {
+  const s = await loaded(['a', 'b', 'c'], ['d']);
+  const edit = s.store.edit({ row: 0, index: 0 }, 0);
+  assert.equal((await edit.move(-1)).status, 'unchanged', 'nothing to the left');
+  await edit.move(1);
+  await edit.move(1);
+  assert.deepEqual(s.stored(), [['b', 'c', 'a'], ['d']]);
+  assert.equal((await edit.move(1)).status, 'unchanged', 'not into the next row');
+  assert.equal(s.srv.puts.length, 2, 'nothing sent for those');
+  await edit.save(btn('A'));
+  assert.deepEqual(s.stored(), [['b', 'c', 'A'], ['d']]);
+});
+
+// Regression: a move that was saved late pointed the open editor at the moved
+// button, so the next save overwrote that one instead.
+test('an edit that finishes late does not affect the next one', async () => {
+  const s = await loaded(['a', 'b', 'c']);
+  const first = s.store.edit({ row: 0, index: 0 }, 0).move(1);
+  const second = s.store.edit({ row: 0, index: 2 }, 0); // opened while the move is being saved
+  assert.equal((await first).status, 'saved');
+  assert.equal((await second.save(btn('C'))).status, 'saved');
+  assert.deepEqual(s.stored(), [['b', 'a', 'C']]);
+});
+
+test('an edit applies only while its button is where it was', async () => {
+  const elsewhere = [rowsOf(['b', 'a'], ['c']), rowsOf(['a', 'x'], ['c']), rowsOf(['a']), rowsOf(['a'], ['b'])];
+  for (const rows of elsewhere) {
+    const s = await loaded(['a', 'b'], ['c']);
+    const edit = s.store.edit({ row: 0, index: 1 }, 0);
+    s.srv.data = { rows }; // changed on another device
+    s.srv.version++;
+    await s.store.load(); // and reloaded in the background
+    for (const r of [await edit.save(btn('B')), await edit.remove(), await edit.move(-1), await edit.move(1)]) {
+      assert.equal(r.status, 'stale', JSON.stringify(shape(rows)));
+    }
+    assert.equal(s.srv.puts.length, 0);
+  }
 });
 
 test('rows can be added up to the limit', () => {
@@ -190,14 +249,4 @@ test('removing a row keeps its buttons, and the last row stays', () => {
   assert.deepEqual(shape(removeRow(rowsOf([], ['b']), 0)), [['b']]);
   assert.equal(removeRow(rowsOf(['a']), 0), null, 'at least one row');
   assert.equal(removeRow(rowsOf(['a'], ['b']), 2), null);
-});
-
-test('holds notices a button that moved or changed', () => {
-  const rows = rowsOf(['a', 'b'], ['c']);
-  const b = JSON.stringify(btn('b'));
-  assert.ok(holds(rows, { row: 0, index: 1 }, b));
-  assert.ok(!holds(rows, { row: 0, index: 0 }, b));
-  assert.ok(!holds(rows, { row: 3, index: 0 }, b));
-  assert.ok(!holds(rows, { row: 0, index: 5 }, b));
-  assert.ok(!holds(rows, null, b));
 });

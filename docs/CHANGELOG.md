@@ -51,6 +51,8 @@ All notable changes to this project are documented here. The format follows
   leave extra space and push the rest of the row to the right.
 - Emoji take two cells, as tmux and other programs expect. They took one, so
   they covered each other and the rest of the row moved to the left.
+- On a slow connection, a change to one key button that was still being saved
+  no longer closes the editor opened for the next one or loses its changes.
 
 ## [0.1.1] - 2026-12-09
 
