@@ -15,17 +15,19 @@ All notable changes to this project are documented here. The format follows
 - Key buttons are laid out in one to three rows. In edit mode, each row has
   its own **＋**, rows can be added and removed (a removed row's buttons are
   kept), and the editor moves a button to another row.
-- A settings dialog (**⚙** in the key button row) with a font menu. Besides
-  the system font, it lists only the fonts on the device in which a Chinese
-  character is exactly two Latin characters wide. The choice is kept per
-  device.
+- A settings dialog (**⚙** in the key button row) with the terminal's font and
+  font size. The fonts are three bundled ones (Iosevka Charon Mono, M PLUS 1
+  Code, Inconsolata), the system font, and the fonts on the device in which a
+  Chinese character is exactly two Latin characters wide. The choice is kept
+  per device.
 - A language menu in the settings: *Automatic* (the browser's first language,
   as before), *English* or *繁體中文*. It applies at once, without ending the
   shell, and is kept per device.
 - **Copy**, after the last key button, opens the terminal's text, scrollback
   included, so it can be selected on a touch screen and copied to the
-  clipboard, in part or as a whole. Lines the terminal wrapped are copied as
-  one line. It also works over plain HTTP.
+  clipboard, in part or as a whole. It is shown in the terminal's font and
+  columns. Lines the terminal wrapped are copied as one line. It also works over
+  plain HTTP.
 
 ### Changed
 
@@ -41,10 +43,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- Chinese characters no longer have gaps between them: with a Latin-only
-  font, the system Chinese font is resized to fill exactly two terminal cells.
-  In Safari this changes the default font from SF Mono to Menlo; choose
-  *System* in the settings to go back.
+- Chinese characters no longer have gaps between them. The terminal now uses a
+  bundled font, Iosevka Charon Mono, whose letters are half as wide as a
+  Chinese character. More columns and slightly fewer rows fit on the screen.
+  Choose *System* in the settings to go back.
+- In Chrome, full-width brackets and quotation marks, such as （ and 「, no longer
+  leave extra space and push the rest of the row to the right.
+- Emoji take two cells, as tmux and other programs expect. They took one, so
+  they covered each other and the rest of the row moved to the left.
 
 ## [0.1.1] - 2026-12-09
 

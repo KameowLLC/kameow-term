@@ -1,9 +1,10 @@
 // Tests for web/copy.js against a fake terminal buffer.
-const { bufferText, copyText } = kameowCopy;
+const { bufferText, fitCells, fitSize, copyText } = kameowCopy;
 
 // fakeBuffer imitates term.buffer.active. A row that starts with '>' is the
 // continuation of the row above (isWrapped). As in xterm.js,
 // translateToString(true) leaves out cells never written, not written spaces.
+// Characters from U+1100 on take two cells, the second one empty.
 function fakeBuffer(rows, opts) {
   opts = opts || {};
   const baseY = opts.baseY || 0;
@@ -16,7 +17,18 @@ function fakeBuffer(rows, opts) {
       if (i < 0 || i >= rows.length) return undefined;
       const wrapped = rows[i].startsWith('>');
       const s = wrapped ? rows[i].slice(1) : rows[i];
-      return { isWrapped: wrapped, translateToString: (trim) => (trim ? s : s + '   ') };
+      const cells = [];
+      for (const c of s) {
+        const wide = c.codePointAt(0) >= 0x1100 && !'→─│'.includes(c);
+        cells.push([c, wide ? 2 : 1]);
+        if (wide) cells.push(['', 0]);
+      }
+      return {
+        isWrapped: wrapped,
+        length: cells.length,
+        translateToString: (trim) => (trim ? s : s + '   '),
+        getCell: (x) => cells[x] && { getChars: () => cells[x][0], getWidth: () => cells[x][1] },
+      };
     },
   };
 }
@@ -67,6 +79,34 @@ test('of a full-screen program only its screen is copied', () => {
   // A resize leaves old rows above the screen of the alternate buffer.
   assert.equal(text(['old', '', 'one', 'two', ':'], { type: 'alternate', baseY: 2 }), 'one\ntwo\n:');
   assert.equal(text(['old', '>rest', 'two'], { type: 'alternate', baseY: 1 }), 'rest\ntwo');
+});
+
+test('bufferText tells how many cells each character outside ASCII takes', () => {
+  assert.deepEqual(bufferText(fakeBuffer(['ab → 中', 'plain', '> （x'])).cells, { '→': 1, '中': 2, '（': 2 });
+});
+
+// A font 7 pixels wide in which arrows and lines are not.
+const measure = (c) => ({ '→': 8.4, '─': 7.42, '│': 7.42, '中': 14, '😀': 17.5 }[c] || 7);
+
+test('characters that do not fill their cells are spaced to do so', () => {
+  const cells = { '→': 1, '─': 1, '│': 1, '中': 2, '😀': 2 };
+  assert.deepEqual(fitCells('a→b', cells, measure), [{ text: 'a', spacing: 0 }, { text: '→', spacing: -1.4 }, { text: 'b', spacing: 0 }]);
+  assert.deepEqual(fitCells('│──│ 中😀', cells, measure),
+    [{ text: '│──│', spacing: -0.42 }, { text: ' 中', spacing: 0 }, { text: '😀', spacing: -3.5 }], 'neighbors with the same spacing stay together');
+});
+
+test('fitCells keeps the text as it is', () => {
+  const s = 'a→b\n\n中文😀 e' + String.fromCharCode(0x301) + ' ─ end\n';
+  const runs = fitCells(s, { '→': 1, '中': 2, '文': 2, '😀': 2, '─': 1 }, measure);
+  assert.equal(runs.map((r) => r.text).join(''), s);
+  assert.deepEqual(fitCells('', {}, measure), []);
+});
+
+test('the text is as large as in the terminal when a full row fits, else smaller', () => {
+  assert.equal(fitSize(14, 371, 400), 14);
+  assert.equal(fitSize(14, 371, 371), 14);
+  assert.equal(fitSize(14, 371, 350), 13.2);
+  assert.equal(fitSize(14, 371, 0), 14, 'nothing to go by');
 });
 
 test('copyText uses the clipboard API when the browser has it', async () => {

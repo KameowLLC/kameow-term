@@ -5,10 +5,38 @@ html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); overf
 body { position:fixed; inset:0; }
 #app { position:absolute; top:0; left:0; width:100%; display:flex; flex-direction:column; }
 #term { flex:1; min-height:0; padding:4px 4px 0; }
-/* A Chinese character resized to two cells (fonts.js) is a little taller than
-   a row. xterm.js clips each row, which cut off its top; a higher row would
-   show fewer lines and break box-drawing borders. */
-.xterm-rows > div { overflow:visible !important; }
+/* Every character fills its cells: Chrome would draw a full-width bracket next to
+   another at half its width, and xterm.js would measure it that way. */
+#term, #copyText, #fontPreview { text-spacing-trim:space-all; text-autospace:no-autospace; font-kerning:none; }
+/* The bundled terminal fonts (fonts.js), only for the characters they draw one
+   cell wide: the dash, ellipsis, arrows and most symbols of Iosevka take two
+   and would cover the next character, so those come from the system's font.
+   Box-drawing and Braille characters are a family of their own, for all of
+   the fonts, with one face for both weights. The former are drawn a little
+   larger, because a line one character high would not reach from one row to
+   the next. */
+@font-face { font-family:"Iosevka Charon Mono"; font-weight:400;
+  unicode-range:U+0020-02FF, U+2010-2013, U+2018-2022, U+2032-2044, U+20AC, U+2122, U+2212;
+  src:url("/vendor/iosevka-charon-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family:"Iosevka Charon Mono"; font-weight:700;
+  unicode-range:U+0020-02FF, U+2010-2013, U+2018-2022, U+2032-2044, U+20AC, U+2122, U+2212;
+  src:url("/vendor/iosevka-charon-mono-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family:"M PLUS 1 Code"; font-weight:400;
+  unicode-range:U+0020-02FF, U+2010-2022, U+2026, U+2032-2044, U+20AC, U+2122, U+2212;
+  src:url("/vendor/m-plus-1-code-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family:"M PLUS 1 Code"; font-weight:700;
+  unicode-range:U+0020-02FF, U+2010-2022, U+2026, U+2032-2044, U+20AC, U+2122, U+2212;
+  src:url("/vendor/m-plus-1-code-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family:"Inconsolata"; font-weight:400;
+  unicode-range:U+0020-02FF, U+2010-2022, U+2026, U+2032-2044, U+20AC, U+2122, U+2212;
+  src:url("/vendor/inconsolata-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family:"Inconsolata"; font-weight:700;
+  unicode-range:U+0020-02FF, U+2010-2022, U+2026, U+2032-2044, U+20AC, U+2122, U+2212;
+  src:url("/vendor/inconsolata-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family:"kameow-symbols"; font-weight:400 700; unicode-range:U+2500-259F; size-adjust:106%;
+  src:url("/vendor/iosevka-charon-mono-symbols2-400-normal.woff2") format("woff2"); }
+@font-face { font-family:"kameow-symbols"; font-weight:400 700; unicode-range:U+2800-28FF;
+  src:url("/vendor/iosevka-charon-mono-braille-400-normal.woff2") format("woff2"); }
 #bars { background:var(--bar); padding:4px 4px calc(4px + env(safe-area-inset-bottom)); }
 .row { display:flex; gap:4px; overflow-x:auto; padding:2px 0; scrollbar-width:none; }
 .row::-webkit-scrollbar { display:none; }
@@ -50,12 +78,12 @@ dialog textarea { min-height:70px; font-family:ui-monospace, Menlo, monospace; }
 #edError:empty { display:none; }
 #fontPreview { margin:10px 0 0; padding:8px; border-radius:6px; background:var(--bg); font-size:14px; line-height:1.3; overflow-x:auto; }
 .hint { margin:8px 0 0; font-size:13px; color:var(--dim); line-height:1.5; }
-/* As wide as a phone allows and in small type, so a full terminal row still
-   fits on one line. Only the text can be selected, not the labels around it. */
-#copy { width:min(98vw, 900px); max-width:none; height:88vh; padding:12px; user-select:none; -webkit-user-select:none; }
+/* As wide as the terminal, so a full row fits at nearly the same size; app.js
+   sets the font. Only the text can be selected, not the labels around it. */
+#copy { width:98vw; max-width:none; height:88vh; padding:12px; user-select:none; -webkit-user-select:none; }
 #copy[open] { display:flex; flex-direction:column; }
-#copyText { flex:1; min-height:0; margin:0; padding:6px; border-radius:6px; background:var(--bg); font-size:12px; line-height:1.4;
-  white-space:pre-wrap; overflow-wrap:anywhere; overflow-y:auto; overscroll-behavior:contain; user-select:text; -webkit-user-select:text; }
+#copyText { flex:1; min-height:0; margin:0 -8px; padding:6px; border-radius:6px; background:var(--bg);
+  white-space:pre-wrap; overflow-wrap:anywhere; overflow-y:scroll; overscroll-behavior:contain; user-select:text; -webkit-user-select:text; }
 #copyStatus { min-height:3em; } /* two lines, so a shorter message does not move the text */
 #copyStatus.error { color:var(--danger); }
 #copy .actions { margin-top:10px; }

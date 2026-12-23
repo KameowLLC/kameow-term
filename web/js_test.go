@@ -15,7 +15,7 @@ import (
 // TestJS runs the front-end tests in testdata/js/*.test.js. Each file runs
 // in a fresh goja runtime with the page's DOM-free scripts loaded exactly as
 // the browser gets them: schema.js (from app.SchemaJS), input.js, store.js,
-// fonts.js, lang.js and copy.js.
+// fonts.js, lang.js, copy.js and the vendored addon-unicode11.js.
 // A test file calls test(name, fn); fn may be async. See
 // docs/adr/0001-front-end-tests-run-in-goja.md.
 func TestJS(t *testing.T) {
@@ -37,7 +37,7 @@ func runJSTestFile(t *testing.T, path string) {
 		}
 	}
 	run("schema.js", string(app.SchemaJS()))
-	for _, name := range []string{"input.js", "store.js", "fonts.js", "lang.js", "copy.js"} {
+	for _, name := range []string{"input.js", "store.js", "fonts.js", "lang.js", "copy.js", "vendor/addon-unicode11.js"} {
 		src, err := fs.ReadFile(web.FS, name)
 		if err != nil {
 			t.Fatal(err)

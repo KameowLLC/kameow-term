@@ -37,9 +37,10 @@ edits (move a button, add or remove a row) applied to it.
 
 **Proportional font** (`kameowFonts`, `web/fonts.js`): a terminal font in
 which a Chinese character is exactly as wide as two Latin characters, so it
-fills its two cells without a gap. The page measures the fonts on the device
-and offers only these, besides the system font. Japanese kana and Korean are
-not measured and may still have gaps.
+fills its two cells without a gap. The *bundled fonts* are, wherever the
+system's Chinese characters are as wide as the font size. The page measures
+the fonts on the device and offers only these, besides the system font.
+Japanese kana and Korean are not measured and may still have gaps.
 
 **Interface language** (`kameowLang`, `web/lang.js`): the language of the
 page's own texts, English or Traditional Chinese: the user's choice on this
@@ -47,6 +48,7 @@ device or, when that is *Automatic*, the browser's first language.
 
 **Copy view** (`kameowCopy`, `web/copy.js`): the terminal's text, scrollback
 included, shown as ordinary page text so that a touch screen can select it.
+It has the terminal's font, row height and columns, but not its colors.
 It is a snapshot from when it was opened. Of a full-screen program it holds
 only the screen.
 

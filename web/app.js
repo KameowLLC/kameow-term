@@ -27,7 +27,7 @@
       signedOut: 'not signed in any more; reload the page to sign in again',
       lost: 'connection lost (code {code}); this is a new shell',
       settings: 'Settings', language: 'Language', langAuto: 'Automatic (browser language)',
-      font: 'Font', fontSystem: 'System', fontSystemGaps: 'System (gaps between Chinese characters)',
+      font: 'Font', fontSize: 'Font size', fontSystem: 'System', fontSystemGaps: 'System (gaps between Chinese characters)',
       fontHint: 'Besides the system font, only fonts in which a Chinese character is exactly two letters wide are listed.',
       fontNone: 'No font on this device has Chinese characters exactly two letters wide; the terminal uses the system font.',
       special: 'Special key', specialLabel: 'What the button does',
@@ -52,7 +52,7 @@
       lost: '\u9023\u7dda\u4e2d\u65b7\uff08\u4ee3\u78bc {code}\uff09\uff0c\u9019\u662f\u65b0\u7684 shell',
       signedOut: '\u767b\u5165\u5df2\u5931\u6548\uff0c\u8acb\u91cd\u65b0\u6574\u7406\u9801\u9762\u4ee5\u91cd\u65b0\u767b\u5165',
       settings: '\u8a2d\u5b9a', language: '\u8a9e\u8a00', langAuto: '\u81ea\u52d5\uff08\u4f9d\u700f\u89bd\u5668\u8a9e\u8a00\uff09',
-      font: '\u5b57\u578b', fontSystem: '\u7cfb\u7d71\u9810\u8a2d', fontSystemGaps: '\u7cfb\u7d71\u9810\u8a2d\uff08\u4e2d\u6587\u5b57\u4e4b\u9593\u6709\u9593\u9699\uff09',
+      font: '\u5b57\u578b', fontSize: '\u5b57\u578b\u5927\u5c0f', fontSystem: '\u7cfb\u7d71\u9810\u8a2d', fontSystemGaps: '\u7cfb\u7d71\u9810\u8a2d\uff08\u4e2d\u6587\u5b57\u4e4b\u9593\u6709\u9593\u9699\uff09',
       fontHint: '\u9664\u4e86\u7cfb\u7d71\u9810\u8a2d\uff0c\u53ea\u5217\u51fa\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\u3002',
       fontNone: '\u9019\u53f0\u88dd\u7f6e\u4e0a\u6c92\u6709\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\uff0c\u7d42\u7aef\u6a5f\u4f7f\u7528\u7cfb\u7d71\u5b57\u578b\u3002',
       special: '\u7279\u6b8a\u9375', specialLabel: '\u6309\u9215\u529f\u80fd',
@@ -81,9 +81,8 @@
   const autoLabel = (m) => makeLabel(m, schema.maxLabel, t('textFallback'));
 
   // ---------- terminal ----------
-  const FONT_SIZE = 14;
   const term = new Terminal({
-    fontSize: FONT_SIZE, cursorBlink: true, scrollback: 5000, allowProposedApi: true,
+    fontSize: kameowFonts.savedSize(storage), cursorBlink: true, scrollback: 5000, allowProposedApi: true,
     // macOS: when a program has the mouse, hold Option while dragging to select text, then Cmd+C.
     macOptionClickForcesSelection: true,
     fontFamily: kameowFonts.FALLBACK, // replaced once the fonts are measured (see below)
@@ -91,25 +90,27 @@
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
+  // xterm.js counts an emoji as one cell, tmux and other programs as two.
+  term.loadAddon(new Unicode11Addon.Unicode11Addon());
+  term.unicode.activeVersion = '11';
   term.open($('term'));
 
   // ---------- font: wide characters exactly two cells wide (fonts.js) ----------
   const measureCtx = document.createElement('canvas').getContext('2d');
   const fontEnv = {
     measure(family, text) {
-      measureCtx.font = `${FONT_SIZE}px ${family}`;
+      measureCtx.font = `${kameowFonts.DEFAULT_SIZE}px ${family}`;
       return measureCtx.measureText(text).width;
     },
-    // A local() face that never settles must not hold up the font list.
-    async loadFace(name, source, descriptors) {
-      let face = null;
+    // Regular and bold: xterm.js measures its cells once, so a face that came
+    // later would be drawn at the wrong width. One that never comes must not
+    // hold up the font list.
+    async load(family, text) {
+      const faces = Promise.all(['', 'bold '].map((w) => document.fonts.load(`${w}${kameowFonts.DEFAULT_SIZE}px ${family}`, text)));
       try {
-        face = new FontFace(name, source, descriptors);
-        document.fonts.add(face);
-        await Promise.race([face.load(), new Promise((_, fail) => setTimeout(fail, 3000))]);
-        return true;
+        const got = await Promise.race([faces, new Promise((_, fail) => setTimeout(fail, 10000))]);
+        return got.every((l) => l.length > 0);
       } catch {
-        if (face) document.fonts.delete(face);
         return false;
       }
     },
@@ -123,9 +124,9 @@
   }
   const fontsReady = kameowFonts.findFonts(fontEnv)
     .catch(() => [])
-    .then((found) => {
+    .then(async (found) => {
       fonts = found;
-      applyFont(kameowFonts.choose(found, kameowFonts.saved(storage)));
+      applyFont(await kameowFonts.choose(fontEnv, found, kameowFonts.saved(storage)));
     });
 
   let ws = null;
@@ -503,10 +504,12 @@
   const setDlg = $('settings');
   const langSel = $('langSel');
   const fontSel = $('fontSel');
+  const sizeSel = $('sizeSel');
   const fontLabel = (f) => (f.name === kameowFonts.SYSTEM ? t(f.fits ? 'fontSystem' : 'fontSystemGaps') : f.name);
   function previewFont() {
     const f = fonts[fontSel.selectedIndex];
     $('fontPreview').style.fontFamily = f ? f.family : kameowFonts.FALLBACK;
+    $('fontPreview').style.fontSize = `${sizeSel.value}px`;
   }
   async function openSettings() {
     await fontsReady;
@@ -517,27 +520,36 @@
     fontSel.textContent = '';
     fonts.forEach((f) => fontSel.add(new Option(fontLabel(f), f.name, false, f === font)));
     fontSel.disabled = !fonts.length;
+    sizeSel.textContent = '';
+    kameowFonts.SIZES.forEach((n) => sizeSel.add(new Option(n, n, false, n === term.options.fontSize)));
     $('fontHint').textContent = t(fonts.some((f) => f.fits) ? 'fontHint' : 'fontNone');
     $('fontPreview').textContent = kameowFonts.SAMPLE;
     previewFont();
     setDlg.showModal();
   }
   fontSel.addEventListener('change', previewFont);
+  sizeSel.addEventListener('change', previewFont);
   $('setCancel').addEventListener('click', () => setDlg.close());
-  $('setSave').addEventListener('click', () => {
+  $('setSave').addEventListener('click', async () => {
+    setDlg.close();
     // Only what changed is saved: a font menu left alone may show this
     // device's default, which is not a choice.
     const f = fonts[fontSel.selectedIndex];
-    if (f && f !== font) {
-      kameowFonts.save(storage, f.name);
-      applyFont(f);
-    }
+    const size = Number(sizeSel.value);
     if (langSel.value !== langChoice) {
       kameowLang.save(storage, langSel.value);
       applyLanguage(langSel.value);
       renderRows();
     }
-    setDlg.close();
+    if (size !== term.options.fontSize) {
+      kameowFonts.saveSize(storage, size);
+      term.options.fontSize = size;
+      layout();
+    }
+    if (f && f !== font && await kameowFonts.load(fontEnv, f)) {
+      kameowFonts.save(storage, f.name);
+      applyFont(f);
+    }
   });
 
   // ---------- copy view (copy.js) ----------
@@ -552,13 +564,38 @@
   }
   const showCopied = (text) => copyStatus(t('copied').replace('{n}', [...text].length));
 
+  // It looks like the terminal: same font, row height and columns.
   function openCopy() {
-    const { text, at } = kameowCopy.bufferText(term.buffer.active);
-    const mark = document.createElement('span'); // where the view opens
-    copyPre.replaceChildren(text.slice(0, at), mark, text.slice(at));
-    copyPre.style.fontFamily = term.options.fontFamily;
+    const { text, at, cells } = kameowCopy.bufferText(term.buffer.active);
+    const { fontFamily, fontSize } = term.options;
+    const widthAt = (size) => (c) => {
+      measureCtx.font = `${size}px ${fontFamily}`;
+      return measureCtx.measureText(c).width;
+    };
     copyStatus(t('copyHint'));
-    copyDlg.showModal();
+    copyDlg.showModal(); // first, as a closed dialog has no width
+
+    const pad = parseFloat(getComputedStyle(copyPre).paddingLeft);
+    const room = copyPre.clientWidth - 2 * pad - 1; // 1 for rounding
+    const size = kameowCopy.fitSize(fontSize, term.cols * widthAt(fontSize)('0'), room);
+    const rowHeight = term.element.querySelector('.xterm-screen').clientHeight / term.rows;
+    copyPre.style.fontFamily = fontFamily;
+    copyPre.style.fontSize = `${size}px`;
+    copyPre.style.lineHeight = `${Math.floor(rowHeight * size / fontSize)}px`; // whole, so box borders join
+
+    const all = document.createDocumentFragment();
+    const add = (s) => kameowCopy.fitCells(s, cells, widthAt(size)).forEach((run) => {
+      if (!run.spacing) { all.append(run.text); return; }
+      const span = document.createElement('span');
+      span.style.letterSpacing = `${run.spacing}px`;
+      span.textContent = run.text;
+      all.append(span);
+    });
+    const mark = document.createElement('span'); // where the view opens
+    add(text.slice(0, at));
+    all.append(mark);
+    add(text.slice(at));
+    copyPre.replaceChildren(all);
     copyPre.scrollTop = mark.offsetTop - copyPre.offsetTop;
   }
 
