@@ -93,8 +93,12 @@ func secureHeaders(next http.Handler) http.Handler {
 // overHTTPS reports whether the browser reached kameow-term over https,
 // directly or through a proxy that says so. A page cannot set this header on
 // a WebSocket or a form, and a client that forges it only restricts itself.
+// Some proxies (Traefik) name the scheme of a WebSocket wss, and each proxy in
+// a chain may add its own; the first one is the browser's.
 func overHTTPS(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	proto = strings.ToLower(strings.TrimSpace(proto))
+	return r.TLS != nil || proto == "https" || proto == "wss"
 }
 
 // sameOrigin reports whether a state-changing request or WebSocket upgrade

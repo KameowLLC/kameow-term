@@ -5,12 +5,17 @@
 (function (root) {
   'use strict';
 
+  // The embeddings, overrides and isolates of bidirectional text.
+  const TURNS = /[\u{202a}-\u{202e}\u{2066}-\u{2069}]/gu;
+
   // bufferText returns { text, at, cells } for an xterm.js buffer: its text,
   // scrollback included; the offset in it where the copy view opens, which is
   // the line at the top of the terminal when it is scrolled back, else the end;
   // and how many cells each character outside ASCII takes, for fitCells.
   // Rows the terminal wrapped are joined again, so a long command or URL is
-  // one line; spaces that only fill up a line are left out. A full-screen
+  // one line; spaces that only fill up a line are left out. Characters that
+  // turn the direction of text around become U+FFFD: they could show a command
+  // in another order than it is copied. A full-screen
   // program (the alternate buffer) has no scrollback: rows above its screen
   // are left over from a resize.
   function bufferText(buffer) {
@@ -25,7 +30,7 @@
       else lines.push(s);
       if (i === buffer.viewportY) top = lines.length - 1;
     }
-    const clean = lines.map((l) => l.replace(/\u00a0/g, ' ').trimEnd());
+    const clean = lines.map((l) => l.replace(/\u00a0/g, ' ').replace(TURNS, '\u{fffd}').trimEnd());
     while (clean.length && !clean[clean.length - 1]) clean.pop();
     const text = clean.join('\n');
     if (buffer.viewportY >= buffer.baseY || top >= clean.length) return { text, at: text.length, cells };

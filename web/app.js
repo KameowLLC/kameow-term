@@ -7,7 +7,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const schema = kameowSchema;
-  const { typed, encodeButton, releaseHidden, autoLabel: makeLabel, createMouseEncoding, cellAt, keyFromInput, chunks } = kameowInput;
+  const { typed, encodeButton, releaseHidden, autoLabel: makeLabel, createMouseEncoding, skipHugeCounts, cellAt, keyFromInput, chunks } = kameowInput;
 
   // What the user chooses for this device only; null when the browser blocks it.
   const storage = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -26,6 +26,7 @@
       stale: 'this button changed in the meantime; the list has been reloaded, please try again',
       signedOut: 'not signed in any more; reload the page to sign in again',
       lost: 'connection lost (code {code}); this is a new shell',
+      openLink: 'Open {host}?',
       settings: 'Settings', language: 'Language', langAuto: 'Automatic (browser language)',
       font: 'Font', fontSize: 'Font size', fontSystem: 'System', fontSystemGaps: 'System (gaps between Chinese characters)',
       fontHint: 'Besides the system font, only fonts in which a Chinese character is exactly two letters wide are listed.',
@@ -51,6 +52,7 @@
       stale: '\u9019\u500b\u6309\u9375\u525b\u525b\u88ab\u8b8a\u66f4\u904e\uff0c\u5df2\u91cd\u65b0\u8f09\u5165\uff0c\u8acb\u518d\u8a66\u4e00\u6b21',
       lost: '\u9023\u7dda\u4e2d\u65b7\uff08\u4ee3\u78bc {code}\uff09\uff0c\u9019\u662f\u65b0\u7684 shell',
       signedOut: '\u767b\u5165\u5df2\u5931\u6548\uff0c\u8acb\u91cd\u65b0\u6574\u7406\u9801\u9762\u4ee5\u91cd\u65b0\u767b\u5165',
+      openLink: '\u8981\u958b\u555f {host} \u55ce\uff1f',
       settings: '\u8a2d\u5b9a', language: '\u8a9e\u8a00', langAuto: '\u81ea\u52d5\uff08\u4f9d\u700f\u89bd\u5668\u8a9e\u8a00\uff09',
       font: '\u5b57\u578b', fontSize: '\u5b57\u578b\u5927\u5c0f', fontSystem: '\u7cfb\u7d71\u9810\u8a2d', fontSystemGaps: '\u7cfb\u7d71\u9810\u8a2d\uff08\u4e2d\u6587\u5b57\u4e4b\u9593\u6709\u9593\u9699\uff09',
       fontHint: '\u9664\u4e86\u7cfb\u7d71\u9810\u8a2d\uff0c\u53ea\u5217\u51fa\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\u3002',
@@ -87,7 +89,17 @@
     macOptionClickForcesSelection: true,
     fontFamily: kameowFonts.FALLBACK, // replaced once the fonts are measured (see below)
     theme: { background: '#101418', foreground: '#e6e9ee' },
+    // A program can put any address behind a link (OSC 8). The real host comes
+    // first, as "https://github.com...@evil.test" is easy to misread. xterm.js
+    // passes on only http and https addresses.
+    linkHandler: {
+      activate(_, uri) {
+        const url = new URL(uri);
+        if (confirm(`${t('openLink').replace('{host}', () => url.host)}\n\n${url.href}`)) window.open(url.href, '_blank', 'noopener');
+      },
+    },
   });
+  skipHugeCounts(term.parser, term);
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   // xterm.js counts an emoji as one cell, tmux and other programs as two.
@@ -144,6 +156,11 @@
   const sendBinary = (d) => wsSend({ t: 'b', d });
   const sendResize = () => wsSend({ t: 'r', cols: term.cols, rows: term.rows });
 
+  // FRESH undoes what a program can change: modes, colors (which RIS leaves
+  // alone in xterm.js), cursor and line feed mode.
+  const FRESH = '\x1bc\x1b[?25h\x1b[20l\x1b[0 q\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07';
+  let fresh = false; // whether that is done for this connection
+
   function connect() {
     clearTimeout(retry);
     if (ws && ws.readyState <= 1) return;
@@ -157,11 +174,12 @@
       opened = true;
       delay = 2000;
       authWarned = false;
-      // Every connection is a fresh shell: drop modes the previous program
-      // left behind (alternate screen, mouse tracking, hidden cursor, ...).
-      term.reset();
-      mouse.reset();
-      // Say why the previous shell went away; reset() would erase it earlier.
+      // Every connection is a fresh shell: drop what the previous program left
+      // behind (alternate screen, mouse tracking, colors, ...). Not with
+      // term.reset(): output of the old shell can still be waiting to be drawn.
+      fresh = false;
+      term.write(FRESH, () => { if (ws === sock) fresh = true; });
+      // Say why the previous shell went away; the reset would erase it earlier.
       if (lostCode !== null) report(t('lost').replace('{code}', lostCode));
       lostCode = null;
       dot.classList.add('ok');
@@ -211,6 +229,7 @@
 
   // Typed input: an armed Ctrl/Alt applies to the next character, then releases.
   term.onData((d) => {
+    if (!fresh) return; // xterm.js answers a question the old shell asked
     const r = typed(d, mods);
     sendInput(r.data);
     if (r.usedMods) clearMods();

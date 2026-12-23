@@ -145,8 +145,9 @@ edit it.
   servers from a browser that is signed in.
 - **`-no-auth`** turns the login token off. It is refused unless the listen
   address is loopback, and together with `-allowed-host`, where everyone who
-  reaches that host name would get your shell. Any local user or process still
-  does; use it only for testing on a single-user machine.
+  reaches that host name would get your shell. Requests that a proxy passed on
+  are refused too. Any local user or process still gets your shell; use it only
+  for testing on a single-user machine.
 - **Loopback by default.** A non-loopback `-addr` is refused unless
   `-allow-remote` is given. Then `-allow-ip` limits which addresses may
   connect (for example `-allow-ip 192.168.1.0/24`); see

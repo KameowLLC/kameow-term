@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -56,6 +57,28 @@ func TestAdmission(t *testing.T) {
 				t.Errorf("admitted = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// Without the login token a proxy would hand the shell to everyone who
+// reaches it, whatever Host it sends on.
+func TestNoAuthRefusesProxiedRequests(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef0123456789a"
+	for _, name := range []string{"X-Forwarded-For", "X-Forwarded-Proto", "X-Forwarded-Host", "X-Real-Ip", "Forwarded", "Via", "Cf-Connecting-Ip"} {
+		r := httptest.NewRequest("GET", "/ws", nil)
+		r.Host = "localhost:7681"
+		r.Header.Set(name, "203.0.113.9")
+		if err := (admission{}).check(r); !errors.Is(err, errProxied) {
+			t.Errorf("-no-auth, %s: err = %v, want %v", name, err, errProxied)
+		}
+		r.AddCookie(&http.Cookie{Name: authCookie, Value: token})
+		if err := (admission{token: token}).check(r); err != nil {
+			t.Errorf("signed in, %s: %v", name, err)
+		}
+	}
+	ts, _ := newTestServer(t)
+	if got := request(t, "GET", ts.URL+"/", "", map[string]string{"X-Forwarded-For": "203.0.113.9"}, "").StatusCode; got != http.StatusForbidden {
+		t.Errorf("GET / through a proxy = %d, want 403", got)
 	}
 }
 

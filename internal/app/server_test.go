@@ -179,7 +179,10 @@ func TestWebSocketOrigin(t *testing.T) {
 // scheme matters behind an https proxy: anyone on the user's network can serve
 // http://<this host>, and some browsers send the sign-in cookie from there.
 func TestOriginMustMatchSchemeHostAndPort(t *testing.T) {
-	ts, _ := newTestServer(t)
+	const token = "0123456789abcdef0123456789abcdef0123456789a"
+	srv := newServer(config{macrosPath: filepath.Join(t.TempDir(), "m.json"), token: token})
+	ts := httptest.NewServer(srv.handler())
+	t.Cleanup(ts.Close)
 	host := strings.TrimPrefix(ts.URL, "http://")
 	name, _, _ := strings.Cut(host, ":")
 	for _, c := range []struct {
@@ -192,6 +195,12 @@ func TestOriginMustMatchSchemeHostAndPort(t *testing.T) {
 		{"https://" + host, "", true}, // an https proxy that does not say so
 		{"http://" + host, "https", false},
 		{"http://" + host, "HTTPS", false},
+		{"http://" + host, "wss", false}, // Traefik, on a WebSocket upgrade
+		{"http://" + host, "https, http", false},
+		{"http://" + host, " https,https", false},
+		{"http://" + host, "http, https", true}, // the first one is the browser's
+		{"http://" + host, "ws", true},
+		{"https://" + host, "wss", true},
 		{"http://" + name + ":1", "", false},
 		{"http://" + name, "", false},
 		{"ftp://" + host, "", false},
@@ -199,8 +208,8 @@ func TestOriginMustMatchSchemeHostAndPort(t *testing.T) {
 		{"null", "https", false},
 		{"", "", false},
 	} {
-		h := http.Header{}
-		hdr := map[string]string{}
+		h := http.Header{"Cookie": {authCookie + "=" + token}}
+		hdr := map[string]string{"Cookie": authCookie + "=" + token}
 		if c.origin != "" {
 			h.Set("Origin", c.origin)
 			hdr["Origin"] = c.origin

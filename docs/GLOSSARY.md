@@ -70,8 +70,8 @@ any credential.
 **Login token** (`login.go`): kameow-term's own sign-in when Access
 verification is off: a random secret in `<config dir>/kameow-term/token`
 (mode 0600), presented once through `/login` and then carried in the
-`kameow_auth` cookie. `-no-auth` turns it off (loopback only, and not with
-allowed hosts).
+`kameow_auth` cookie. `-no-auth` turns it off (loopback only, not with allowed
+hosts, and not for requests that a proxy passed on).
 
 **Access verification**: checking the Cloudflare Access JWT on every request
 (`-access-team`, `-access-aud`).

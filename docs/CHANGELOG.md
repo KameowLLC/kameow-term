@@ -42,7 +42,10 @@ All notable changes to this project are documented here. The format follows
   row (Esc, Tab, Ctrl, Alt, arrows, keyboard).
 - `-no-auth` is refused together with `-allowed-host`. Behind a tunnel it gave
   a shell to everyone who could reach that host name. Leave it out and sign in
-  once, or use `-access-team` and `-access-aud`.
+  once, or use `-access-team` and `-access-aud`. Requests that a proxy passed on
+  are refused with `-no-auth` as well.
+- The question before a link in the terminal is opened names the real host first,
+  in the language of the page.
 - Over HTTPS, browsers are told to open the host name only over HTTPS for a year
   (HSTS). It applies to every port of that name.
 
@@ -73,9 +76,16 @@ All notable changes to this project are documented here. The format follows
   terminal or save key buttons. Someone in control of the network the browser is
   on could have used such a page to get a shell. Behind a proxy other than
   Cloudflare, see [Behind another proxy](deployment.md#behind-another-proxy).
-- Escape characters are removed from pasted text when the shell asks for
-  bracketed paste. Text copied from a web page could end the paste early and
-  run the rest at once.
+- Control characters other than tab and line breaks are removed from pasted text
+  when the shell asks for bracketed paste. Text copied from a web page could end
+  or interrupt the paste and run the rest at once.
+- A few bytes of output, for example from `cat` on a prepared file, can no longer
+  freeze the page.
+- A new connection starts with the normal colors and cursor, and is not affected
+  by output of the old shell that was still being drawn. Output could make all
+  text invisible until the page was reloaded.
+- The copy view shows a � for hidden characters that change the direction of
+  text. They could make a command look different from what is copied.
 
 ## [0.1.1] - 2026-12-09
 

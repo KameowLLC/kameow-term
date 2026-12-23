@@ -17,7 +17,7 @@ kameow-term -addr 127.0.0.1:9000
 | `-allow-remote` | off | Permit a non-loopback `-addr` (dangerous) |
 | `-allow-ip` | any | Only accept connections from these IP addresses or ranges, comma separated (see [Deployment](deployment.md#on-a-local-network)) |
 | `-login-url` | | Print the links that sign a browser in, then exit |
-| `-no-auth` | off | Do not require the login token (loopback only, and not with `-allowed-host`; any local user gets a shell) |
+| `-no-auth` | off | Do not require the login token (loopback only, not with `-allowed-host` or behind a proxy; any local user gets a shell) |
 | `-version` | | Print the version |
 
 `<config dir>` is `~/.config` on Linux and `~/Library/Application Support` on macOS.
@@ -116,7 +116,9 @@ overwrite the file.
 Tap **Copy**, after your last key button. It opens the terminal's text, as it
 is at that moment, in a window where the browser can select it. On a touch
 screen, hold your finger on a word, drag the handles, then tap **Copy**.
-**Copy all** takes everything. The page says whether it worked.
+**Copy all** takes everything. The page says whether it worked. A � stands for
+a hidden character that changes the direction of text; it could make a command
+look different from what you copy.
 
 The text has the terminal's font and columns, so tables stay aligned. It is
 slightly smaller where a full row would not fit in the window otherwise.

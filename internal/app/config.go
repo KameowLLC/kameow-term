@@ -55,7 +55,7 @@ func parseConfig(fileFlags []fileFlag, args []string, out io.Writer) (config, er
 	fs.Var(hosts, "allowed-host", "extra host `name`s accepted in the Host header, comma separated (for example the public hostname of a Cloudflare Tunnel); localhost and IP addresses are always accepted")
 	clients := ipList{}
 	fs.Var(&clients, "allow-ip", "only accept connections from these IP `addresses` or ranges, comma separated (for example 192.168.1.0/24,10.0.0.5); checked against the connecting address, never forwarded headers, and in addition to signing in")
-	noAuth := fs.Bool("no-auth", false, "do not require the login token (loopback only, not with -allowed-host; any local user or process can then open a shell)")
+	noAuth := fs.Bool("no-auth", false, "do not require the login token (loopback only, not with -allowed-host or behind a proxy; any local user or process can then open a shell)")
 	loginURL := fs.Bool("login-url", false, "print the URLs that sign a browser in, creating the login token if needed, and exit")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() {

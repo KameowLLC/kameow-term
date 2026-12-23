@@ -15,7 +15,8 @@ func TestAdmissionClientAllowlist(t *testing.T) {
 	if err := ips.Set("192.168.1.0/24, 10.0.0.5,::1,fe80::/10"); err != nil {
 		t.Fatal(err)
 	}
-	a := admission{clients: ips}
+	const token = "0123456789abcdef0123456789abcdef0123456789a"
+	a := admission{clients: ips, token: token} // signed in below, so that only the address counts
 	cases := []struct {
 		remote string
 		want   bool
@@ -38,6 +39,7 @@ func TestAdmissionClientAllowlist(t *testing.T) {
 		r.Host = "localhost"
 		r.Header.Set("X-Forwarded-For", "192.168.1.20")
 		r.Header.Set("CF-Connecting-IP", "192.168.1.20")
+		r.AddCookie(&http.Cookie{Name: authCookie, Value: token})
 		if got := a.check(r) == nil; got != c.want {
 			t.Errorf("%s: admitted = %v, want %v", c.remote, got, c.want)
 		}

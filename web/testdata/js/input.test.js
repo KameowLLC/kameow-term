@@ -1,5 +1,5 @@
 // Tests for web/input.js. Expected sequences are what xterm sends.
-const { encodeKey, typed, encodeButton, releaseHidden, autoLabel, createMouseEncoding } = kameowInput;
+const { encodeKey, typed, encodeButton, releaseHidden, autoLabel, createMouseEncoding, skipHugeCounts } = kameowInput;
 const k = (key, mods) => Object.assign({ key: key }, mods || {});
 
 test('every key name in the server schema has an escape sequence', () => {
@@ -65,6 +65,35 @@ test('a pasted text cannot end the bracketed paste', () => {
   assert.equal(paste('\x1b\x1b[201~[201~b'), '\x1b[200~[201~[201~b\x1b[201~', 'nothing left to join up');
   assert.equal(paste(''), '\x1b[200~\x1b[201~');
   assert.equal(typed('\x1b[A', none).data, '\x1b[A', 'keys are not pastes');
+});
+
+// Ctrl+C in a paste makes the shell drop it and read the rest as typed keys.
+test('only tab and line breaks are left of the control characters in a paste', () => {
+  const none = { ctrl: false, alt: false };
+  for (let c = 0; c < 0xa0; c++) {
+    if (c >= 0x20 && c < 0x7f) continue;
+    const s = String.fromCharCode(c);
+    const want = s === '\t' || s === '\n' || s === '\r' ? s : '';
+    assert.equal(typed('\x1b[200~a' + s + 'b\x1b[201~', none).data, '\x1b[200~a' + want + 'b\x1b[201~', 'character ' + c);
+  }
+  assert.equal(typed('\x1b[200~é 中文 😀\x1b[201~', none).data, '\x1b[200~é 中文 😀\x1b[201~');
+  assert.equal(typed('\x03', none).data, '\x03', 'a typed Ctrl+C still works');
+});
+
+test('sequences that repeat more often than the screen has room are ignored', () => {
+  const handlers = {};
+  const size = { cols: 80, rows: 24 };
+  skipHugeCounts({ registerCsiHandler: (id, fn) => { handlers[id.final] = fn; } }, size);
+  assert.deepEqual(Object.keys(handlers).sort(), ['I', 'L', 'M', 'S', 'T', 'Z', 'b']);
+  for (const [final, max] of [['L', 24], ['M', 24], ['S', 24], ['T', 24], ['I', 80], ['Z', 80], ['b', 80]]) {
+    // A handler that returns true keeps the sequence from xterm.js.
+    assert.equal(handlers[final]([0]), false, final + ' without a count');
+    assert.equal(handlers[final]([max]), false, final + ' at the limit');
+    assert.equal(handlers[final]([max + 1]), true, final + ' over the limit');
+    assert.equal(handlers[final]([2147483647]), true, final);
+  }
+  size.rows = 50;
+  assert.equal(handlers.L([50]), false, 'follows the size of the screen');
 });
 
 test('buttons: text, sequences, and armed modifiers on the first step', () => {
