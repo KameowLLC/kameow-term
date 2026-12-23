@@ -127,6 +127,45 @@ test('an update cannot change the loaded rows before the save succeeds', async (
   assert.deepEqual(store.rows.map(labels), [['a'], ['b']], 'every row was copied');
 });
 
+// slowServer leaves every request waiting until the test answers it:
+// requests[n].answer(body, tag).
+function slowServer() {
+  const requests = [];
+  const fetch = () => new Promise((resolve) => requests.push({
+    answer: (body, tag) => resolve({
+      ok: true, status: 200, headers: { get: () => tag }, json: () => Promise.resolve(body),
+    }),
+  }));
+  return { fetch, requests };
+}
+
+// Regression: the page went back to the buttons from before the save.
+test('a reload that arrives after a save does not undo it', async () => {
+  const { fetch, requests } = slowServer();
+  const store = createButtonStore(fetch);
+  const first = store.load();
+  requests[0].answer(one(btn('a')), 'v1');
+  await first;
+  const reload = store.load();
+  const save = store.commit(add(btn('b')));
+  requests[2].answer({ ok: true }, 'v2');
+  assert.equal((await save).status, 'saved');
+  requests[1].answer(one(btn('a')), 'v1'); // read before the save, arrives after it
+  assert.deepEqual(await reload, { ok: true });
+  assert.deepEqual(labels(store.rows[0]), ['a', 'b']);
+});
+
+test('of two loads the later one counts, whichever arrives first', async () => {
+  const { fetch, requests } = slowServer();
+  const store = createButtonStore(fetch);
+  const loads = [store.load(), store.load()];
+  requests[1].answer(one(btn('new')), 'v2');
+  await loads[1];
+  requests[0].answer(one(btn('old')), 'v1');
+  await loads[0];
+  assert.deepEqual(labels(store.rows[0]), ['new']);
+});
+
 test('a response that is not rows of buttons does not load', async () => {
   for (const data of [[btn('a')], {}, { rows: [btn('a')] }, { rows: [] }, null]) {
     const store = createButtonStore(fakeServer(data).fetch);

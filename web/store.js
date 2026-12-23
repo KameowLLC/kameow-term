@@ -25,19 +25,24 @@
   // reports 'stale' without saving. On a conflict (another device saved in
   // between) it reloads the list and reports 'conflict'. While a commit is in
   // progress another one reports 'busy' (a double tap). A failed load keeps
-  // the previous list.
+  // the previous list, and so does one that a save or a later load has overtaken.
   function createButtonStore(fetchFn, fallback) {
     let rows = [];
     let tag = '';
     let loaded = false;
     let committing = false;
+    let asked = 0; // counts loads and saves
+    let adopted = 0; // the one that rows came from
 
     async function load() {
+      const n = ++asked;
       try {
         const r = await fetchFn('/api/macros');
         if (!r.ok) throw new Error(await failure(r));
         const data = await r.json();
         if (!data || !Array.isArray(data.rows) || !data.rows.length || !data.rows.every(Array.isArray)) throw new Error('unexpected response');
+        if (n < adopted) return { ok: true };
+        adopted = n;
         rows = data.rows;
         tag = tagOf(r);
         loaded = true;
@@ -73,6 +78,7 @@
           return { status: 'conflict' };
         }
         if (!r.ok) return { status: 'error', error: await failure(r) };
+        adopted = ++asked; // a load asked for before now may have read the old rows
         rows = next;
         tag = tagOf(r);
         return { status: 'saved' };

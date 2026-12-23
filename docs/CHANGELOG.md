@@ -53,6 +53,8 @@ All notable changes to this project are documented here. The format follows
   they covered each other and the rest of the row moved to the left.
 - On a slow connection, a change to one key button that was still being saved
   no longer closes the editor opened for the next one or loses its changes.
+- The key buttons no longer go back to how they were before a save when an
+  older answer from the server arrives after it.
 
 ## [0.1.1] - 2026-12-09
 
