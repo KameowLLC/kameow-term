@@ -41,8 +41,8 @@ var geteuid = os.Geteuid
 // parseConfig applies the flags file, then parses the command line, so the
 // command line wins, and enforces the startup policy: a loopback
 // listen address unless -allow-remote, -access-team with -access-aud or
-// neither, -no-auth only on loopback without Access verification, and never as
-// root. Usage and flag errors are written to out. -h returns flag.ErrHelp.
+// neither, -no-auth only on loopback without Access verification or allowed
+// hosts, and never as root. Usage and flag errors are written to out. -h returns flag.ErrHelp.
 func parseConfig(fileFlags []fileFlag, args []string, out io.Writer) (config, error) {
 	fs := flag.NewFlagSet("kameow-term", flag.ContinueOnError)
 	fs.SetOutput(out)
@@ -55,7 +55,7 @@ func parseConfig(fileFlags []fileFlag, args []string, out io.Writer) (config, er
 	fs.Var(hosts, "allowed-host", "extra host `name`s accepted in the Host header, comma separated (for example the public hostname of a Cloudflare Tunnel); localhost and IP addresses are always accepted")
 	clients := ipList{}
 	fs.Var(&clients, "allow-ip", "only accept connections from these IP `addresses` or ranges, comma separated (for example 192.168.1.0/24,10.0.0.5); checked against the connecting address, never forwarded headers, and in addition to signing in")
-	noAuth := fs.Bool("no-auth", false, "do not require the login token (loopback only; any local user or process can then open a shell)")
+	noAuth := fs.Bool("no-auth", false, "do not require the login token (loopback only, not with -allowed-host; any local user or process can then open a shell)")
 	loginURL := fs.Bool("login-url", false, "print the URLs that sign a browser in, creating the login token if needed, and exit")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	fs.Usage = func() {
@@ -119,6 +119,11 @@ func parseConfig(fileFlags []fileFlag, args []string, out io.Writer) (config, er
 	case cfg.noAuth:
 		if !isLoopback(cfg.addr) {
 			return config{}, errors.New("-no-auth is only allowed with a loopback -addr")
+		}
+		// A host name means a proxy in front: loopback is then no limit.
+		if len(hosts) > 0 {
+			return config{}, errors.New("-no-auth cannot be combined with -allowed-host: everyone who reaches that host name would get a shell. " +
+				"Leave out -no-auth and sign in once (see -login-url), or use -access-team and -access-aud")
 		}
 		cfg.warnings = append(cfg.warnings, "authentication is off (-no-auth): any local user or process that can reach this port gets a shell")
 	default:

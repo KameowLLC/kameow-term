@@ -149,6 +149,8 @@ func TestParseConfigPolicy(t *testing.T) {
 		}},
 		{name: "no-auth refused off loopback", args: []string{"-no-auth", "-addr", "0.0.0.0:1", "-allow-remote"}, wantErr: "loopback"},
 		{name: "no-auth refused with Access", args: []string{"-no-auth", "-access-team", "t", "-access-aud", "x"}, wantErr: "cannot be combined"},
+		{name: "no-auth refused with a public host name", args: []string{"-no-auth", "-allowed-host", "term.example.com"}, wantErr: "-allowed-host"},
+		{name: "no-auth refused with a host name in the file", file: "-allowed-host term.example.com\n", args: []string{"-no-auth"}, wantErr: "-allowed-host"},
 		{name: "positional argument", args: []string{"extra"}, wantErr: errUsage.Error()},
 		{name: "unknown flag", args: []string{"-nope"}, wantErr: errUsage.Error()},
 		{name: "version skips policy", args: []string{"-version", "-addr", "0.0.0.0:1"}, check: func(t *testing.T, c config) {

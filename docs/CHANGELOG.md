@@ -40,6 +40,9 @@ All notable changes to this project are documented here. The format follows
 - A `-macros` file that is not valid is reported with the position of the bad
   button. While the buttons cannot be loaded, the page shows the default first
   row (Esc, Tab, Ctrl, Alt, arrows, keyboard).
+- `-no-auth` is refused together with `-allowed-host`. Behind a tunnel it gave
+  a shell to everyone who could reach that host name. Leave it out and sign in
+  once, or use `-access-team` and `-access-aud`.
 
 ### Fixed
 

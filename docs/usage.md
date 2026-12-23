@@ -17,7 +17,7 @@ kameow-term -addr 127.0.0.1:9000
 | `-allow-remote` | off | Permit a non-loopback `-addr` (dangerous) |
 | `-allow-ip` | any | Only accept connections from these IP addresses or ranges, comma separated (see [Deployment](deployment.md#on-a-local-network)) |
 | `-login-url` | | Print the links that sign a browser in, then exit |
-| `-no-auth` | off | Do not require the login token (loopback only; any local user gets a shell) |
+| `-no-auth` | off | Do not require the login token (loopback only, and not with `-allowed-host`; any local user gets a shell) |
 | `-version` | | Print the version |
 
 `<config dir>` is `~/.config` on Linux and `~/Library/Application Support` on macOS.
