@@ -93,8 +93,7 @@ fixed ones in [`issues/things-that-now-work/`](issues/things-that-now-work).
 
 ## Building from source
 
-Requires Go 1.23 or newer. Go 1.22 is not enough: its cgo builds do not
-start on macOS 26 (dyld reports a missing `LC_UUID`).
+Requires Go 1.24 or newer.
 
 ```sh
 go build -o kameow-term ./cmd/kameow-term

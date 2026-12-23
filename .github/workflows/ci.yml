@@ -25,7 +25,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         # The oldest supported Go (go.mod) and the current release, which
         # release builds use.
-        go: ["1.23.x", stable]
+        go: ["1.24.x", stable]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -47,6 +47,15 @@ jobs:
         run: go test -race ./...
       - name: Build
         run: go build -ldflags "-X main.version=ci" -o kameow-term ./cmd/kameow-term && ./kameow-term -version
+      # As users install it: from the module, which can lack files that are in
+      # the checkout. GOPRIVATE fetches this commit from GitHub, not a mirror.
+      - name: Install with go install
+        env:
+          GOPRIVATE: github.com/KameowLLC/kameow-term
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          go install "github.com/KameowLLC/kameow-term/cmd/kameow-term@$REVISION"
+          "$(go env GOPATH)/bin/kameow-term" -version
 
   # Builds the .deb and .rpm the way the release does, without publishing
   # them, and installs and removes each in a clean container of its

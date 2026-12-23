@@ -46,6 +46,7 @@ All notable changes to this project are documented here. The format follows
   are refused with `-no-auth` as well.
 - The question before a link in the terminal is opened names the real host first,
   in the language of the page.
+- Go 1.24 or newer is required to build from source.
 - Over HTTPS, browsers are told to open the host name only over HTTPS for a year
   (HSTS). It applies to every port of that name.
 
@@ -69,6 +70,8 @@ All notable changes to this project are documented here. The format follows
   link from `-login-url` could sign a browser in.
 - Opening kameow-term from a link on another website no longer stops at the
   sign-in page when the browser is signed in.
+- `go install github.com/KameowLLC/kameow-term/cmd/kameow-term@latest` works. It
+  failed for every earlier version, because files of the page were left out.
 - A key button counts as saved only when kameow-term itself says so. An answer
   from a proxy, such as its own sign-in page, was taken for a save.
 - The warning about `-allow-ip` on a loopback `-addr` says what happens: without
@@ -88,6 +91,8 @@ All notable changes to this project are documented here. The format follows
 - A new connection starts with the normal colors and cursor, and is not affected
   by output of the old shell that was still being drawn. Output could make all
   text invisible until the page was reloaded.
+- The binaries use Go's limits on the number of cookies and URL parameters, which
+  were turned off. Large requests could use up the memory without a sign-in.
 - The copy view shows a � for hidden characters that change the direction of
   text. They could make a command look different from what is copied.
 

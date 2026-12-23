@@ -47,9 +47,9 @@ go vet ./...
 go test -race ./...
 ```
 
-Requires Go 1.23 or newer; keep `go.mod` at `go 1.23` and do not use newer
-standard library APIs. Go 1.22 is not enough: its cgo builds do not start on
-macOS 26 (`missing LC_UUID load command`). The web assets are embedded, so rebuild after editing
+Requires Go 1.24 or newer; keep `go.mod` at `go 1.24.0` and do not use newer
+standard library APIs. An older line there breaks `go install` and turns some of
+Go's security limits off in the binaries (see `go.mod`). The web assets are embedded, so rebuild after editing
 `web/`. Use a scratch `-macros` path for throwaway runs.
 
 CI (`.github/workflows/ci.yml`) runs on every pull request, on every push to
