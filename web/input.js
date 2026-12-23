@@ -1,5 +1,7 @@
 // Input encoding: turns key presses, key buttons and swipes into the bytes a
-// terminal expects, as xterm sends them. No DOM access; tested in
+// terminal expects, as xterm sends them. It also watches the terminal's output
+// for the mouse mode, which swipes need, and for sequences that would freeze the
+// page. No DOM access; tested in
 // testdata/js/input.test.js. Defines the global kameowInput.
 (function (root) {
   'use strict';
@@ -53,10 +55,22 @@
     }
   }
 
-  // typed encodes text typed on the keyboard. An armed sticky Ctrl/Alt
+  // xterm.js puts a paste between these when the program asked for that
+  // (bracketed paste), so that a shell shows it instead of running it.
+  const PASTE_START = '\x1b[200~';
+  const PASTE_END = '\x1b[201~';
+
+  // typed encodes text typed on the keyboard or pasted. In a bracketed paste
+  // only tab and line breaks are left of the control characters. Copied text
+  // could otherwise have the rest run at once: after PASTE_END, or after a
+  // Ctrl+C, which makes the shell drop the paste. An armed sticky Ctrl/Alt
   // applies to a single typed character. Returns { data, usedMods }; the
   // caller releases the modifiers when usedMods is true.
   function typed(d, mods) {
+    if (d.startsWith(PASTE_START) && d.endsWith(PASTE_END)) {
+      const text = d.slice(PASTE_START.length, -PASTE_END.length);
+      return { data: PASTE_START + text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, '') + PASTE_END, usedMods: false };
+    }
     if (armed(mods) && [...d].length === 1) {
       return { data: encodeKey({ ctrl: mods.ctrl, alt: mods.alt, key: d }), usedMods: true };
     }
@@ -117,6 +131,15 @@
     };
   }
 
+  // skipHugeCounts makes the terminal ignore sequences that insert, delete,
+  // scroll, tab or repeat more often than the screen has rows or columns.
+  // xterm.js does these one at a time, so a few bytes of output could freeze the
+  // page for many minutes. parser is the terminal's; size has its cols and rows.
+  function skipHugeCounts(parser, size) {
+    for (const final of 'LMST') parser.registerCsiHandler({ final }, (p) => p[0] > size.rows);
+    for (const final of 'IZb') parser.registerCsiHandler({ final }, (p) => p[0] > size.cols);
+  }
+
   // cellAt maps a point (clientX, clientY) to the terminal cell under it,
   // given the screen's bounding rect and size in cells. It returns 1-based
   // { col, row } and pixel { x, y }, clamped to the screen.
@@ -155,5 +178,5 @@
     return out;
   }
 
-  root.kameowInput = { encodeKey, typed, encodeButton, releaseHidden, stepLabel, autoLabel, createMouseEncoding, cellAt, keyFromInput, chunks };
+  root.kameowInput = { encodeKey, typed, encodeButton, releaseHidden, stepLabel, autoLabel, createMouseEncoding, skipHugeCounts, cellAt, keyFromInput, chunks };
 })(globalThis);

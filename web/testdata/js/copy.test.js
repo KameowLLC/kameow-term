@@ -59,6 +59,14 @@ test('non-breaking spaces become spaces, as in a copy from xterm.js', () => {
   assert.equal(text(['ls\u00a0-la']), 'ls -la');
 });
 
+// They can show a command in another order than it is copied.
+test('characters that change the direction of text are made visible', () => {
+  for (const c of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+    assert.equal(text(['echo #' + String.fromCharCode(c) + 'hs']), 'echo #\u{fffd}hs', c.toString(16));
+  }
+  assert.equal(text(['שלום \u{200f}عربي']), 'שלום \u{200f}عربي', 'text written from right to left is kept');
+});
+
 test('wide characters and emoji are kept', () => {
   assert.equal(text(['中文', '>字😀 x']), '中文字😀 x');
 });

@@ -25,9 +25,11 @@ kameow-term 只聽 127.0.0.1，應該放在 Cloudflare Access 這類會驗證身
 ## 快速開始
 
 從 [Releases](https://github.com/KameowLLC/kameow-term/releases) 下載對應平台的壓縮檔
-（macOS 版沒有 Apple 簽章，用瀏覽器下載後若被擋下無法執行，請執行
+（可以用 [GitHub CLI](https://cli.github.com) 確認檔案是由這個 repo 編譯的：
+`gh attestation verify <檔案> --repo KameowLLC/kameow-term`。
+macOS 版沒有 Apple 簽章，用瀏覽器下載的話可能會被擋下，請在複製到別的位置之前先執行
 `xattr -d com.apple.quarantine kameow-term_*/kameow-term`；用 `curl -LO` 下載則不會被擋），
-或用 Go 1.23 以上安裝（目前還沒有 Homebrew tap）：
+或用 Go 1.24 以上安裝（目前還沒有 Homebrew tap）：
 
 ```sh
 go install github.com/KameowLLC/kameow-term/cmd/kameow-term@latest
@@ -57,7 +59,13 @@ Debian、Ubuntu、Fedora 和 RHEL 系統也可以從同一個頁面下載 `.deb`
   cookie 裡就是登入權杖本身。如果你用 `http://127.0.0.1:7681`（或區網 IP）開 kameow-term，同一個位址上任何
   port 的其他網頁服務，只要瀏覽器造訪它就會收到權杖，進而能開你的 shell。經由 `term.example.com` 這類 Tunnel
   主機名稱使用時不受影響。在多人共用的機器上，請開 Access 驗證或使用專屬主機名稱，並且不要用已登入的瀏覽器瀏覽其他本機服務。
-- `-no-auth` 會關掉登入權杖，只允許搭配 loopback 位址，這時本機任何帳號或程式都能拿到你的 shell，只適合在單人機器上測試。
+- `-no-auth` 會關掉登入權杖，只允許搭配 loopback 位址，也不能和 `-allowed-host` 一起用（否則連得到那個主機名稱的人都能拿到你的 shell），
+  經由代理轉來的請求也一律拒絕。
+  這時本機任何帳號或程式仍然能拿到你的 shell，只適合在單人機器上測試。
+- WebSocket 連線和寫入只接受同一個網站的頁面。經由 HTTPS 使用時，同一個主機名稱的 `http://` 頁面也算別的網站，
+  因為同一個網路上的人都能冒充它；瀏覽器也會被要求以後只用 HTTPS 開這個主機名稱（HSTS）。
+  放在代理後面時需要 `X-Forwarded-Proto` 標頭，Cloudflare 會送；其他代理見
+  [Behind another proxy](deployment.md#behind-another-proxy)。
 - 預設只聽 loopback，也就是只有本機連得到；要聽其他位址必須加 `-allow-remote`。
   這時可以用 `-allow-ip` 設定 IP 白名單（例如 `-allow-ip 192.168.1.0/24,10.0.0.5`），
   其他位址連進來一律 403，連登入頁都看不到，名單內的位址仍然要登入。只檢查連線本身的位址，

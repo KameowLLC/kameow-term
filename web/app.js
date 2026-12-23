@@ -7,7 +7,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const schema = kameowSchema;
-  const { typed, encodeButton, releaseHidden, autoLabel: makeLabel, createMouseEncoding, cellAt, keyFromInput, chunks } = kameowInput;
+  const { typed, encodeButton, releaseHidden, autoLabel: makeLabel, createMouseEncoding, skipHugeCounts, cellAt, keyFromInput, chunks } = kameowInput;
 
   // What the user chooses for this device only; null when the browser blocks it.
   const storage = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -26,6 +26,7 @@
       stale: 'this button changed in the meantime; the list has been reloaded, please try again',
       signedOut: 'not signed in any more; reload the page to sign in again',
       lost: 'connection lost (code {code}); this is a new shell',
+      openLink: 'Open {host}?',
       settings: 'Settings', language: 'Language', langAuto: 'Automatic (browser language)',
       font: 'Font', fontSize: 'Font size', fontSystem: 'System', fontSystemGaps: 'System (gaps between Chinese characters)',
       fontHint: 'Besides the system font, only fonts in which a Chinese character is exactly two letters wide are listed.',
@@ -51,6 +52,7 @@
       stale: '\u9019\u500b\u6309\u9375\u525b\u525b\u88ab\u8b8a\u66f4\u904e\uff0c\u5df2\u91cd\u65b0\u8f09\u5165\uff0c\u8acb\u518d\u8a66\u4e00\u6b21',
       lost: '\u9023\u7dda\u4e2d\u65b7\uff08\u4ee3\u78bc {code}\uff09\uff0c\u9019\u662f\u65b0\u7684 shell',
       signedOut: '\u767b\u5165\u5df2\u5931\u6548\uff0c\u8acb\u91cd\u65b0\u6574\u7406\u9801\u9762\u4ee5\u91cd\u65b0\u767b\u5165',
+      openLink: '\u8981\u958b\u555f {host} \u55ce\uff1f',
       settings: '\u8a2d\u5b9a', language: '\u8a9e\u8a00', langAuto: '\u81ea\u52d5\uff08\u4f9d\u700f\u89bd\u5668\u8a9e\u8a00\uff09',
       font: '\u5b57\u578b', fontSize: '\u5b57\u578b\u5927\u5c0f', fontSystem: '\u7cfb\u7d71\u9810\u8a2d', fontSystemGaps: '\u7cfb\u7d71\u9810\u8a2d\uff08\u4e2d\u6587\u5b57\u4e4b\u9593\u6709\u9593\u9699\uff09',
       fontHint: '\u9664\u4e86\u7cfb\u7d71\u9810\u8a2d\uff0c\u53ea\u5217\u51fa\u4e2d\u6587\u5b57\u5bec\u525b\u597d\u7b49\u65bc\u5169\u500b\u82f1\u6587\u5b57\u7684\u5b57\u578b\u3002',
@@ -87,7 +89,17 @@
     macOptionClickForcesSelection: true,
     fontFamily: kameowFonts.FALLBACK, // replaced once the fonts are measured (see below)
     theme: { background: '#101418', foreground: '#e6e9ee' },
+    // A program can put any address behind a link (OSC 8). The real host comes
+    // first, as "https://github.com...@evil.test" is easy to misread. xterm.js
+    // passes on only http and https addresses.
+    linkHandler: {
+      activate(_, uri) {
+        const url = new URL(uri);
+        if (confirm(`${t('openLink').replace('{host}', () => url.host)}\n\n${url.href}`)) window.open(url.href, '_blank', 'noopener');
+      },
+    },
   });
+  skipHugeCounts(term.parser, term);
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
   // xterm.js counts an emoji as one cell, tmux and other programs as two.
@@ -144,6 +156,11 @@
   const sendBinary = (d) => wsSend({ t: 'b', d });
   const sendResize = () => wsSend({ t: 'r', cols: term.cols, rows: term.rows });
 
+  // FRESH undoes what a program can change: modes, colors (which RIS leaves
+  // alone in xterm.js), cursor and line feed mode.
+  const FRESH = '\x1bc\x1b[?25h\x1b[20l\x1b[0 q\x1b]104\x07\x1b]110\x07\x1b]111\x07\x1b]112\x07';
+  let fresh = false; // whether that is done for this connection
+
   function connect() {
     clearTimeout(retry);
     if (ws && ws.readyState <= 1) return;
@@ -157,11 +174,12 @@
       opened = true;
       delay = 2000;
       authWarned = false;
-      // Every connection is a fresh shell: drop modes the previous program
-      // left behind (alternate screen, mouse tracking, hidden cursor, ...).
-      term.reset();
-      mouse.reset();
-      // Say why the previous shell went away; reset() would erase it earlier.
+      // Every connection is a fresh shell: drop what the previous program left
+      // behind (alternate screen, mouse tracking, colors, ...). Not with
+      // term.reset(): output of the old shell can still be waiting to be drawn.
+      fresh = false;
+      term.write(FRESH, () => { if (ws === sock) fresh = true; });
+      // Say why the previous shell went away; the reset would erase it earlier.
       if (lostCode !== null) report(t('lost').replace('{code}', lostCode));
       lostCode = null;
       dot.classList.add('ok');
@@ -211,6 +229,7 @@
 
   // Typed input: an armed Ctrl/Alt applies to the next character, then releases.
   term.onData((d) => {
+    if (!fresh) return; // xterm.js answers a question the old shell asked
     const r = typed(d, mods);
     sendInput(r.data);
     if (r.usedMods) clearMods();
@@ -312,9 +331,10 @@
     layout(); // the number of rows sets the terminal's height
   }
 
-  function report(msg) {
+  // report shows a message in the editor, or in the terminal.
+  function report(msg, inEditor = dlg.open) {
     msg = msg.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
-    if (dlg.open) $('edError').textContent = msg;
+    if (inEditor) $('edError').textContent = msg;
     else term.write(`\r\n\x1b[31m[${msg}]\x1b[0m\r\n`);
   }
 
@@ -326,26 +346,32 @@
     renderRows();
   }
 
-  // commit saves a change and reports the outcome. Returns true when saved.
-  async function commit(update) {
-    const r = await store.commit(update);
-    if (r.status === 'busy') return false; // a double tap; the first one is still saving
+  // commit saves a change to the rows and shows the outcome.
+  async function commit(update) { showOutcome(await store.commit(update), null); }
+
+  // showOutcome draws the rows after a commit and reports a failure. of is the
+  // edit it belongs to, if any. A slow save can end when the editor is closed or
+  // shows another edit: that one is left alone. Returns true when of was saved
+  // and is still in the editor.
+  function showOutcome(r, of) {
+    // busy is a double tap: the first one is still saving.
+    if (r.status === 'busy' || r.status === 'unchanged') return false;
     renderRows();
-    if (r.status === 'saved') return true;
+    const inEditor = dlg.open && of === edit;
+    if (inEditor) $('edError').textContent = '';
+    if (r.status === 'saved') return inEditor;
     if (r.status === 'conflict' || r.status === 'stale') {
-      dlg.close();
-      report(t(r.status));
+      if (inEditor) dlg.close();
+      report(t(r.status), false);
     } else {
-      report(`${t('saveFailed')}: ${r.error}`);
+      report(`${t('saveFailed')}: ${r.error}`, inEditor);
     }
     return false;
   }
 
   // ---------- editor ----------
   const dlg = $('editor');
-  let edPos = null; // { row, index } of the button being edited; null for a new one
-  let edRow = 0; // the row a new button goes to unless the Row menu says otherwise
-  let edOriginal = null; // the button as it was when the editor opened (JSON)
+  let edit = null; // what the editor is editing (store.edit); a new one each time it opens
   let edType = 'keys'; // 'keys', 'text' or 'special' (a modifier or keyboard button)
   let edSteps = [];
 
@@ -430,10 +456,8 @@
 
   // openEditor edits the button at pos, or adds one to row when pos is null.
   function openEditor(pos, row) {
-    edPos = pos;
-    edRow = row;
-    const m = pos ? store.rows[pos.row][pos.index] : null;
-    edOriginal = m ? JSON.stringify(m) : null;
+    edit = store.edit(pos, row);
+    const m = edit.button;
     $('edTitle').textContent = m ? t('editKey') : t('addKey');
     edSteps = m && m.type === 'keys' ? m.steps.map((s) => ({ ...s })) : [{ ctrl: true, key: '' }];
     $('edText').value = m && m.type === 'text' ? m.text : '';
@@ -467,38 +491,23 @@
   });
   $('cancel').addEventListener('click', () => dlg.close());
 
-  // An edit applies only while the button is still where the editor found it.
-  const still = (rows) => !edPos || kameowStore.holds(rows, edPos, edOriginal);
+  // submit runs change on the edit in the editor; with close, the editor
+  // closes once that is saved.
+  async function submit(change, close) {
+    const e = edit;
+    if (showOutcome(await change(e), e) && close) dlg.close();
+  }
 
-  $('save').addEventListener('click', async () => {
+  $('save').addEventListener('click', () => {
     const d = draft();
     if (isEmpty(d)) return;
     d.label = $('edLabel').value.trim() || autoLabel(d);
-    const pos = edPos;
-    const row = $('edRow').value === '' ? edRow : Number($('edRow').value);
-    const ok = await commit((rows) => (still(rows) ? kameowStore.putButton(rows, pos, row, d) : null));
-    if (ok) dlg.close();
+    const row = $('edRow').value; // empty while the stored rows are not loaded
+    submit((e) => e.save(d, row === '' ? undefined : Number(row)), true);
   });
-
-  $('del').addEventListener('click', async () => {
-    const pos = edPos;
-    const ok = await commit((rows) => (pos && still(rows) ? kameowStore.removeButton(rows, pos) : null));
-    if (ok) dlg.close();
-  });
-
-  // move swaps the button with its neighbour in the same row.
-  async function move(delta) {
-    const pos = edPos;
-    const row = pos && store.rows[pos.row];
-    if (!row || pos.index + delta < 0 || pos.index + delta >= row.length) return;
-    const ok = await commit((rows) => (still(rows) ? kameowStore.swapButtons(rows, pos, delta) : null));
-    if (ok) {
-      edPos = { row: pos.row, index: pos.index + delta };
-      edOriginal = JSON.stringify(store.rows[edPos.row][edPos.index]);
-    }
-  }
-  $('moveL').addEventListener('click', () => move(-1));
-  $('moveR').addEventListener('click', () => move(1));
+  $('del').addEventListener('click', () => submit((e) => e.remove(), true));
+  $('moveL').addEventListener('click', () => submit((e) => e.move(-1)));
+  $('moveR').addEventListener('click', () => submit((e) => e.move(1)));
 
   // ---------- settings ----------
   const setDlg = $('settings');

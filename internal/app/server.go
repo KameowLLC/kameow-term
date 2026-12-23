@@ -77,22 +77,42 @@ func secureHeaders(next http.Handler) http.Handler {
 			"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
-		h.Set("Referrer-Policy", "no-referrer")
+		// Not "no-referrer": browsers then send the sign-in form with
+		// "Origin: null", which sameOrigin refuses.
+		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cache-Control", "no-store")
+		if overHTTPS(r) {
+			// From now on the browser opens this host only over https, so
+			// nobody on its network can answer for http://<this host>.
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(w, r)
 	})
 }
 
+// overHTTPS reports whether the browser reached kameow-term over https,
+// directly or through a proxy that says so. A page cannot set this header on
+// a WebSocket or a form, and a client that forges it only restricts itself.
+// Some proxies (Traefik) name the scheme of a WebSocket wss, and each proxy in
+// a chain may add its own; the first one is the browser's.
+func overHTTPS(r *http.Request) bool {
+	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	proto = strings.ToLower(strings.TrimSpace(proto))
+	return r.TLS != nil || proto == "https" || proto == "wss"
+}
+
 // sameOrigin reports whether a state-changing request or WebSocket upgrade
 // was issued by a page served from this very host. It stops other websites
-// from riding on the user's authenticated session.
+// from riding on the user's authenticated session. Over https, an http page
+// on the same host is another website: anyone on the user's network can serve
+// it, and some browsers (Safari) send even a SameSite=Strict cookie from it.
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		return false
 	}
 	u, err := url.Parse(origin)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") &&
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http" && !overHTTPS(r)) &&
 		u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }
 
@@ -113,6 +133,11 @@ func (s *server) getMacros(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "cannot read macros", http.StatusInternalServerError)
 		return
 	}
+	sendMacros(w, data)
+}
+
+// sendMacros answers with a stored configuration and its version.
+func sendMacros(w http.ResponseWriter, data []byte) {
 	setTag(w, etag(data))
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_, _ = w.Write(data)
@@ -149,7 +174,7 @@ func (s *server) putMacros(w http.ResponseWriter, r *http.Request) {
 	}
 	// If-Match carries the ETag the client last loaded. A mismatch means
 	// another device saved in between, and saving now would discard its edit.
-	tag, err := s.macros.save(l, r.Header.Get("If-Match"))
+	data, err := s.macros.save(l, r.Header.Get("If-Match"))
 	if errors.Is(err, errMacrosChanged) {
 		http.Error(w, "key buttons were changed elsewhere", http.StatusPreconditionFailed)
 		return
@@ -158,7 +183,6 @@ func (s *server) putMacros(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cannot write macros", http.StatusInternalServerError)
 		return
 	}
-	setTag(w, tag)
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write([]byte(`{"ok":true}`))
+	// The page goes on with the stored form, which leaves out empty fields.
+	sendMacros(w, data)
 }

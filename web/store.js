@@ -7,6 +7,7 @@
   // X-Macros-ETag survives proxies that drop or rewrite ETag.
   const tagOf = (r) => r.headers.get('X-Macros-ETag') || r.headers.get('ETag') || '';
   const failure = async (r) => `${r.status} ${(await r.text()).trim()}`;
+  const isLayout = (d) => !!d && Array.isArray(d.rows) && !!d.rows.length && d.rows.every(Array.isArray);
 
   // createButtonStore keeps the rows of key buttons (an array of arrays of
   // buttons, stored as { rows }) and their version tag. shown is what to
@@ -15,31 +16,43 @@
   //
   //   load()          → { ok: true } | { ok: false, error }
   //   commit(update)  → { status: 'saved' | 'conflict' | 'stale' | 'busy' | 'error', error? }
+  //   edit(pos, row)  → an edit of one button, see below
   //
   // commit applies update to a copy of the stored rows and saves it with
-  // If-Match, adopting the result only when the server accepts it. It never
+  // If-Match, adopting what the server stored only when it accepts. It never
   // writes a list that failed to load: it loads first and applies update to
   // what it got. update returns null when the list no longer holds what the
   // caller meant to change (it was reloaded in the background); commit then
   // reports 'stale' without saving. On a conflict (another device saved in
   // between) it reloads the list and reports 'conflict'. While a commit is in
   // progress another one reports 'busy' (a double tap). A failed load keeps
-  // the previous list.
+  // the previous list, and so does one that a save or a later load has overtaken.
   function createButtonStore(fetchFn, fallback) {
     let rows = [];
     let tag = '';
     let loaded = false;
     let committing = false;
+    let asked = 0; // counts loads and saves
+    let adopted = 0; // the one that rows came from
+
+    // adopt takes over rows that load or save number n got from the server,
+    // unless a later one was faster.
+    function adopt(n, newRows, newTag) {
+      if (n < adopted) return;
+      adopted = n;
+      rows = newRows;
+      tag = newTag;
+      loaded = true;
+    }
 
     async function load() {
+      const n = ++asked;
       try {
         const r = await fetchFn('/api/macros');
         if (!r.ok) throw new Error(await failure(r));
         const data = await r.json();
-        if (!data || !Array.isArray(data.rows) || !data.rows.length || !data.rows.every(Array.isArray)) throw new Error('unexpected response');
-        rows = data.rows;
-        tag = tagOf(r);
-        loaded = true;
+        if (!isLayout(data)) throw new Error('unexpected response');
+        adopt(n, data.rows, tagOf(r));
         return { ok: true };
       } catch (e) {
         return { ok: false, error: e.message };
@@ -72,12 +85,45 @@
           return { status: 'conflict' };
         }
         if (!r.ok) return { status: 'error', error: await failure(r) };
-        rows = next;
-        tag = tagOf(r);
+        // Not from the server but, for example, a proxy's sign-in page.
+        if (!tagOf(r)) return { status: 'error', error: 'unexpected response' };
+        const n = ++asked; // a load asked for before now may have read the old rows
+        // The server's own spelling of the buttons, so that the next load does
+        // not make them look changed. The save counts even if this is lost.
+        const stored = await r.json().catch(() => null);
+        adopt(n, isLayout(stored) ? stored.rows : next, tagOf(r));
         return { status: 'saved' };
       } catch (e) {
         return { status: 'error', error: e.message };
       }
+    }
+
+    // edit starts an edit of the button at pos ({ row, index }), or of a new
+    // one for row when pos is null. Its save, remove and move are commits
+    // that apply only while the button is still where the edit found or moved
+    // it; otherwise they report 'stale'. Every edit keeps its own position, so
+    // one that is still being saved cannot affect the next.
+    //
+    //   button            the button as it was, or null for a new one
+    //   save(button, to)  stores button, in row to if given
+    //   remove()
+    //   move(delta)       swaps places within the row; 'unchanged' at its end
+    function edit(pos, row) {
+      const button = pos ? rows[pos.row][pos.index] : null;
+      const original = JSON.stringify(button);
+      const inPlace = (rs) => holds(rs, pos, original);
+      return {
+        button,
+        save: (b, to = row) => commit((rs) => (!pos || inPlace(rs) ? putButton(rs, pos, to, b) : null)),
+        remove: () => commit((rs) => (inPlace(rs) ? removeButton(rs, pos) : null)),
+        async move(delta) {
+          const to = pos && { row: pos.row, index: pos.index + delta };
+          if (inPlace(rows) && !rows[to.row][to.index]) return { status: 'unchanged' };
+          const r = await commit((rs) => (inPlace(rs) ? swapButtons(rs, pos, to) : null));
+          if (r.status === 'saved') pos = to;
+          return r;
+        },
+      };
     }
 
     return {
@@ -86,12 +132,14 @@
       get loaded() { return loaded; },
       load,
       commit,
+      edit,
     };
   }
 
-  // Row edits for commit's update. Each takes the copy of the rows that
-  // commit passes, changes it and returns it, or returns null when the
-  // change no longer applies. A position is { row, index }.
+  // Changes for commit's update. Each takes the copy of the rows that commit
+  // passes, changes it and returns it, or returns null when the change no
+  // longer applies. A position is { row, index }. The page uses addRow and
+  // removeRow; the button changes are for edit.
 
   // holds reports whether rows still has, at pos, the button that was there
   // as original (its JSON): a background reload may have changed the rows.
@@ -117,12 +165,11 @@
     return rows;
   }
 
-  // swapButtons swaps the button at pos with its neighbour delta places away in the same row.
-  function swapButtons(rows, pos, delta) {
-    const row = rows[pos.row];
-    const j = pos.index + delta;
-    if (j < 0 || j >= row.length) return null;
-    [row[pos.index], row[j]] = [row[j], row[pos.index]];
+  // swapButtons swaps the buttons at a and b, two positions in the same row.
+  function swapButtons(rows, a, b) {
+    const row = rows[a.row];
+    if (!row[b.index]) return null;
+    [row[a.index], row[b.index]] = [row[b.index], row[a.index]];
     return rows;
   }
 
@@ -144,5 +191,5 @@
     return rows;
   }
 
-  root.kameowStore = { createButtonStore, holds, putButton, removeButton, swapButtons, addRow, removeRow };
+  root.kameowStore = { createButtonStore, addRow, removeRow };
 })(globalThis);

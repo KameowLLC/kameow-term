@@ -1,6 +1,8 @@
 module github.com/KameowLLC/kameow-term
 
-go 1.23
+// Not older than 1.24: Go then leaves web/vendor out of the module, so that
+// "go install" fails, and turns some of its security limits off in our binaries.
+go 1.24.0
 
 require (
 	github.com/creack/pty v1.1.24

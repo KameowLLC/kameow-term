@@ -45,8 +45,9 @@ token. Whoever gets in has a shell as the user running it, so read
 ### Prebuilt binary
 
 Download `kameow-term_<version>_<os>_<arch>.tar.gz` from the
-[Releases](https://github.com/KameowLLC/kameow-term/releases) page, check it
-against `SHA256SUMS`, then:
+[Releases](https://github.com/KameowLLC/kameow-term/releases) page. To check that
+it was built by this repository, use the [GitHub CLI](https://cli.github.com):
+`gh attestation verify <file> --repo KameowLLC/kameow-term`. Then:
 
 ```sh
 tar -xzf kameow-term_*_linux_amd64.tar.gz
@@ -55,9 +56,10 @@ kameow-term
 ```
 
 The macOS binaries are not signed by Apple. If you downloaded the archive
-with a browser and macOS refuses to open kameow-term, remove the quarantine
-flag: `xattr -d com.apple.quarantine kameow-term_*/kameow-term`. Archives
-downloaded with `curl -LO` are not quarantined.
+with a browser, macOS may refuse to open kameow-term until you remove the
+quarantine flag. Do it before `sudo install`, which copies the flag too:
+`xattr -d com.apple.quarantine kameow-term_*/kameow-term`. Archives downloaded
+with `curl -LO` are not quarantined.
 
 On Debian, Ubuntu, Fedora or RHEL-like systems you can install the `.deb` or
 `.rpm` from the same page instead. It puts the binary in `/usr/bin` and the
@@ -91,8 +93,7 @@ fixed ones in [`issues/things-that-now-work/`](issues/things-that-now-work).
 
 ## Building from source
 
-Requires Go 1.23 or newer. Go 1.22 is not enough: its cgo builds do not
-start on macOS 26 (dyld reports a missing `LC_UUID`).
+Requires Go 1.24 or newer.
 
 ```sh
 go build -o kameow-term ./cmd/kameow-term
@@ -144,15 +145,21 @@ edit it.
   verification or a hostname of its own, and do not browse other local
   servers from a browser that is signed in.
 - **`-no-auth`** turns the login token off. It is refused unless the listen
-  address is loopback, and then any local user or process gets your shell;
-  use it only for testing on a single-user machine.
+  address is loopback, and together with `-allowed-host`, where everyone who
+  reaches that host name would get your shell. Requests that a proxy passed on
+  are refused too. Any local user or process still gets your shell; use it only
+  for testing on a single-user machine.
 - **Loopback by default.** A non-loopback `-addr` is refused unless
   `-allow-remote` is given. Then `-allow-ip` limits which addresses may
   connect (for example `-allow-ip 192.168.1.0/24`); see
   [On a local network](docs/deployment.md#on-a-local-network).
 - **Same-origin checks.** WebSocket upgrades and writes are rejected unless the
   `Origin` header matches the request host, so another website cannot use your
-  authenticated browser.
+  authenticated browser. Over HTTPS, a plain HTTP page on the same host name
+  counts as another website, since anyone on your network can serve it, and
+  browsers are told to open that host name only over HTTPS (HSTS). Behind a
+  proxy this needs the `X-Forwarded-Proto` header, which Cloudflare sends; see
+  [Behind another proxy](docs/deployment.md#behind-another-proxy).
 - **Host check against DNS rebinding.** Without Access verification, only
   `localhost`, IP addresses and the names given with `-allowed-host` are
   accepted in the `Host` header. Otherwise a website whose domain is re-pointed

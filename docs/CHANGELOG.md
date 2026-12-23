@@ -40,6 +40,15 @@ All notable changes to this project are documented here. The format follows
 - A `-macros` file that is not valid is reported with the position of the bad
   button. While the buttons cannot be loaded, the page shows the default first
   row (Esc, Tab, Ctrl, Alt, arrows, keyboard).
+- `-no-auth` is refused together with `-allowed-host`. Behind a tunnel it gave
+  a shell to everyone who could reach that host name. Leave it out and sign in
+  once, or use `-access-team` and `-access-aud`. Requests that a proxy passed on
+  are refused with `-no-auth` as well.
+- The question before a link in the terminal is opened names the real host first,
+  in the language of the page.
+- Go 1.24 or newer is required to build from source.
+- Over HTTPS, browsers are told to open the host name only over HTTPS for a year
+  (HSTS). It applies to every port of that name.
 
 ### Fixed
 
@@ -51,6 +60,41 @@ All notable changes to this project are documented here. The format follows
   leave extra space and push the rest of the row to the right.
 - Emoji take two cells, as tmux and other programs expect. They took one, so
   they covered each other and the rest of the row moved to the left.
+- On a slow connection, a change to one key button that was still being saved
+  no longer closes the editor opened for the next one or loses its changes.
+- The key buttons no longer go back to how they were before a save when an
+  older answer from the server arrives after it.
+- Changing a key button again right after saving it could fail with "changed in
+  the meantime" although nobody had changed it.
+- The form on the sign-in page works. It always answered "forbidden", so only the
+  link from `-login-url` could sign a browser in.
+- Opening kameow-term from a link on another website no longer stops at the
+  sign-in page when the browser is signed in.
+- `go install github.com/KameowLLC/kameow-term/cmd/kameow-term@latest` works. It
+  failed for every earlier version, because files of the page were left out.
+- A key button counts as saved only when kameow-term itself says so. An answer
+  from a proxy, such as its own sign-in page, was taken for a save.
+- The warning about `-allow-ip` on a loopback `-addr` says what happens: without
+  `127.0.0.1` in the list every connection is refused. It said "no effect".
+
+### Security
+
+- Over HTTPS, a plain HTTP page on the same host name can no longer open a
+  terminal or save key buttons. Someone in control of the network the browser is
+  on could have used such a page to get a shell. Behind a proxy other than
+  Cloudflare, see [Behind another proxy](deployment.md#behind-another-proxy).
+- Control characters other than tab and line breaks are removed from pasted text
+  when the shell asks for bracketed paste. Text copied from a web page could end
+  or interrupt the paste and run the rest at once.
+- A few bytes of output, for example from `cat` on a prepared file, can no longer
+  freeze the page.
+- A new connection starts with the normal colors and cursor, and is not affected
+  by output of the old shell that was still being drawn. Output could make all
+  text invisible until the page was reloaded.
+- The binaries use Go's limits on the number of cookies and URL parameters, which
+  were turned off. Large requests could use up the memory without a sign-in.
+- The copy view shows a � for hidden characters that change the direction of
+  text. They could make a command look different from what is copied.
 
 ## [0.1.1] - 2026-12-09
 

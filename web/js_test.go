@@ -107,8 +107,9 @@ var assert = {
 
 // fakeServer imitates /api/macros: GET returns the stored configuration
 // (data, { rows }) and its version tag, PUT honours If-Match (412 on a stale
-// tag). Set down to fail every request, or dropETag to leave out the ETag
-// header as some proxies do.
+// tag). Like the server it stores buttons in its own spelling (field order,
+// no empty fields) and answers a PUT with what it stored. Set down to fail
+// every request, or dropETag to leave out the ETag header as some proxies do.
 function fakeServer(data) {
   var srv = { data: data, version: 1, down: false, dropETag: false, rejectWith: null, puts: [] };
   srv.tag = function () { return '"v' + srv.version + '"'; };
@@ -126,6 +127,13 @@ function fakeServer(data) {
       text: function () { return Promise.resolve(body); },
     });
   }
+  function spell(button) {
+    var out = {};
+    ['label', 'type', 'steps', 'text', 'enter', 'mod'].forEach(function (k) {
+      if (k === 'label' || k === 'type' || (button[k] && button[k].length !== 0)) out[k] = button[k];
+    });
+    return out;
+  }
   srv.fetch = function (url, opts) {
     if (srv.down) return Promise.reject(new Error('network down'));
     if (!opts || !opts.method || opts.method === 'GET') return respond(200, JSON.stringify(srv.data), true);
@@ -133,9 +141,9 @@ function fakeServer(data) {
     if (srv.rejectWith) return respond(400, srv.rejectWith, false);
     var ifMatch = opts.headers['If-Match'];
     if (ifMatch && ifMatch !== srv.tag()) return respond(412, 'changed elsewhere', false);
-    srv.data = JSON.parse(opts.body);
+    srv.data = { rows: JSON.parse(opts.body).rows.map(function (row) { return row.map(spell); }) };
     srv.version++;
-    return respond(200, '{"ok":true}', true);
+    return respond(200, JSON.stringify(srv.data), true);
   };
   return srv;
 }

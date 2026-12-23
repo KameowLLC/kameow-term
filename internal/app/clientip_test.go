@@ -15,7 +15,8 @@ func TestAdmissionClientAllowlist(t *testing.T) {
 	if err := ips.Set("192.168.1.0/24, 10.0.0.5,::1,fe80::/10"); err != nil {
 		t.Fatal(err)
 	}
-	a := admission{clients: ips}
+	const token = "0123456789abcdef0123456789abcdef0123456789a"
+	a := admission{clients: ips, token: token} // signed in below, so that only the address counts
 	cases := []struct {
 		remote string
 		want   bool
@@ -38,6 +39,7 @@ func TestAdmissionClientAllowlist(t *testing.T) {
 		r.Host = "localhost"
 		r.Header.Set("X-Forwarded-For", "192.168.1.20")
 		r.Header.Set("CF-Connecting-IP", "192.168.1.20")
+		r.AddCookie(&http.Cookie{Name: authCookie, Value: token})
 		if got := a.check(r) == nil; got != c.want {
 			t.Errorf("%s: admitted = %v, want %v", c.remote, got, c.want)
 		}
@@ -94,14 +96,14 @@ func TestParseConfigAllowIP(t *testing.T) {
 	if len(cfg.allowedClients) != 2 {
 		t.Errorf("allowedClients = %v", cfg.allowedClients)
 	}
-	// On a loopback address every peer is local, so the list decides nothing.
+	// On a loopback address every peer is local: the list lets everyone in or no one.
 	cfg, err = parseConfig(nil, []string{"-allow-ip", "192.168.1.0/24"}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
 	for _, w := range cfg.warnings {
-		found = found || strings.Contains(w, "-allow-ip")
+		found = found || strings.Contains(w, "-allow-ip") && strings.Contains(w, "refused unless the list has 127.0.0.1")
 	}
 	if !found {
 		t.Errorf("no -allow-ip warning on loopback: %q", cfg.warnings)

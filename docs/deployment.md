@@ -41,6 +41,19 @@ kameow-term checks the signature (RS256, with keys fetched from the team's
 certs endpoint and cached), the issuer, the audience and the validity period.
 Access then is the sign-in, and no login token is used.
 
+## Behind another proxy
+
+Another HTTPS proxy works too. It must pass the `Host` header on, and set
+`X-Forwarded-Proto` to the scheme the browser used, replacing whatever the
+client sent. Cloudflare does both; `wss` for a WebSocket, as Traefik sends, is
+fine. Without that header kameow-term cannot tell
+that the browser came over HTTPS, and then does not refuse plain HTTP pages on
+the same host name, mark the login cookie `Secure` or send HSTS.
+
+HSTS makes a browser that has opened the host name over HTTPS refuse plain HTTP
+for it, on every port, for a year. To reach the same machine over plain HTTP as
+well, use its IP address or another name.
+
 ## On a local network
 
 Without a proxy, kameow-term can listen on your LAN address. It then serves
@@ -55,11 +68,11 @@ kameow-term -addr 0.0.0.0:7681 -allow-remote -allow-ip 192.168.1.0/24,10.0.0.5
 - A connection from any other address gets 403 before anything else, even
   the sign-in page. The login token is still required.
 - Only the address of the connection itself is checked. Headers such as
-  `X-Forwarded-For` are set by the client and are never read.
+  `X-Forwarded-For` are set by the client and never let anyone in.
 - Behind a proxy on the same machine (such as cloudflared) every connection
   comes from the proxy, so `-allow-ip` cannot tell clients apart there; use
-  Access policies instead. On a loopback `-addr` kameow-term warns that the
-  list has no effect.
+  Access policies instead. On a loopback `-addr` a list without `127.0.0.1`
+  refuses every connection; kameow-term warns about it.
 - Without `-allow-ip`, any address that reaches the port may try to sign in.
 
 ## Running as a service

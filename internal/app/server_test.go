@@ -175,6 +175,116 @@ func TestWebSocketOrigin(t *testing.T) {
 	}
 }
 
+// A page is this site only if scheme, name and port are all the same. The
+// scheme matters behind an https proxy: anyone on the user's network can serve
+// http://<this host>, and some browsers send the sign-in cookie from there.
+func TestOriginMustMatchSchemeHostAndPort(t *testing.T) {
+	const token = "0123456789abcdef0123456789abcdef0123456789a"
+	srv := newServer(config{macrosPath: filepath.Join(t.TempDir(), "m.json"), token: token})
+	ts := httptest.NewServer(srv.handler())
+	t.Cleanup(ts.Close)
+	host := strings.TrimPrefix(ts.URL, "http://")
+	name, _, _ := strings.Cut(host, ":")
+	for _, c := range []struct {
+		origin, forwardedProto string
+		want                   bool
+	}{
+		{"http://" + host, "", true},
+		{"http://" + host, "http", true},
+		{"https://" + host, "https", true},
+		{"https://" + host, "", true}, // an https proxy that does not say so
+		{"http://" + host, "https", false},
+		{"http://" + host, "HTTPS", false},
+		{"http://" + host, "wss", false}, // Traefik, on a WebSocket upgrade
+		{"http://" + host, "https, http", false},
+		{"http://" + host, " https,https", false},
+		{"http://" + host, "http, https", true}, // the first one is the browser's
+		{"http://" + host, "ws", true},
+		{"https://" + host, "wss", true},
+		{"http://" + name + ":1", "", false},
+		{"http://" + name, "", false},
+		{"ftp://" + host, "", false},
+		{"null", "", false},
+		{"null", "https", false},
+		{"", "", false},
+	} {
+		h := http.Header{"Cookie": {authCookie + "=" + token}}
+		hdr := map[string]string{"Cookie": authCookie + "=" + token}
+		if c.origin != "" {
+			h.Set("Origin", c.origin)
+			hdr["Origin"] = c.origin
+		}
+		if c.forwardedProto != "" {
+			h.Set("X-Forwarded-Proto", c.forwardedProto)
+			hdr["X-Forwarded-Proto"] = c.forwardedProto
+		}
+		conn, resp, err := websocket.DefaultDialer.Dial("ws://"+host+"/ws", h)
+		if err == nil {
+			conn.Close()
+		} else if resp == nil || resp.StatusCode != http.StatusForbidden {
+			t.Errorf("origin %q, proto %q: upgrade: %v, %v", c.origin, c.forwardedProto, resp, err)
+		}
+		if (err == nil) != c.want {
+			t.Errorf("origin %q, proto %q: WebSocket opened = %v, want %v", c.origin, c.forwardedProto, err == nil, c.want)
+		}
+		want := http.StatusForbidden
+		if c.want {
+			want = http.StatusOK
+		}
+		if got := request(t, "PUT", ts.URL+"/api/macros", "", hdr, `{"rows":[[]]}`).StatusCode; got != want {
+			t.Errorf("origin %q, proto %q: PUT = %d, want %d", c.origin, c.forwardedProto, got, want)
+		}
+	}
+}
+
+// Over https the browser is told never to open this host over http again, so
+// nobody on the network can stand in for it. Every answer says so, refusals too.
+func TestHSTSOnlyOverHTTPS(t *testing.T) {
+	ts, _ := newTestServer(t)
+	for _, c := range []struct{ host, proto, want string }{
+		{"", "", ""},
+		{"", "http", ""},
+		{"", "https", "max-age=31536000"},
+		{"evil.example", "https", "max-age=31536000"},
+	} {
+		resp := request(t, "GET", ts.URL+"/", c.host, map[string]string{"X-Forwarded-Proto": c.proto}, "")
+		if got := resp.Header.Get("Strict-Transport-Security"); got != c.want {
+			t.Errorf("host %q, proto %q: Strict-Transport-Security = %q, want %q", c.host, c.proto, got, c.want)
+		}
+	}
+}
+
+// A save answers with the stored buttons, exactly as the next load gives them.
+func TestSaveAnswersWithWhatIsStored(t *testing.T) {
+	ts, _ := newTestServer(t)
+	req, _ := http.NewRequest("PUT", ts.URL+"/api/macros",
+		strings.NewReader(`{"rows":[[{"type":"text","text":"a","enter":false,"label":"a"}],null]}`))
+	req.Header.Set("Origin", ts.URL)
+	put, putBody := send(t, req)
+	req, _ = http.NewRequest("GET", ts.URL+"/api/macros", nil)
+	get, getBody := send(t, req)
+	if put.StatusCode != 200 || putBody != getBody || !strings.Contains(putBody, `"label": "a"`) {
+		t.Errorf("PUT = %d %q, then GET = %q", put.StatusCode, putBody, getBody)
+	}
+	if tag := put.Header.Get("X-Macros-ETag"); tag == "" || tag != get.Header.Get("X-Macros-ETag") {
+		t.Errorf("tags: PUT %q, GET %q", tag, get.Header.Get("X-Macros-ETag"))
+	}
+}
+
+func send(t *testing.T, req *http.Request) (*http.Response, string) {
+	t.Helper()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp, string(body)
+}
+
 func TestTerminalRoundTrip(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh")
 	ts, _ := newTestServer(t)

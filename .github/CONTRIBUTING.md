@@ -40,7 +40,8 @@ Release also when the weekly *release check* workflow fails: a vulnerability
 has become known in what the newest release was built with.
 
 1. Move the *Unreleased* entries in `docs/CHANGELOG.md` under a new version heading.
-2. Tag the commit: `git tag v0.1.0 && git push origin v0.1.0`.
+2. Tag that commit on GitHub's `main`, not whatever is checked out; a pushed tag
+   cannot be moved: `git fetch && git tag v0.1.0 origin/main && git push origin v0.1.0`.
 3. The release workflow builds the binaries and publishes the GitHub release.
 4. Update `url` and `sha256` in the Homebrew formula (and in the tap, once
    there is one).

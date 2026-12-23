@@ -101,6 +101,12 @@ func TestLoginFlow(t *testing.T) {
 		}
 	}
 
+	// With "no-referrer" a browser sends the sign-in form with "Origin: null",
+	// which the Origin check refuses.
+	if got := do("GET", "/login", nil, "").Header.Get("Referrer-Policy"); got != "same-origin" {
+		t.Errorf("Referrer-Policy = %q, want same-origin", got)
+	}
+
 	// Without the cookie: the page sends you to sign in, everything else is closed.
 	expect(do("GET", "/", nil, ""), 303, "/login")
 	expect(do("GET", "/login", nil, ""), 200, "")

@@ -32,8 +32,9 @@ conditional, so a stale device cannot overwrite a newer list.
 
 **Stored list client** (`kameowStore`, `web/store.js`): the page's copy of
 the stored list and the rules for changing it: never save a list that failed
-to load, adopt a change only once saved, reload on conflict; and the row
-edits (move a button, add or remove a row) applied to it.
+to load, adopt a change only once saved, reload on conflict; adding and
+removing rows; and the *edit* of one key button, which keeps its own position
+and applies only while the button is still there.
 
 **Proportional font** (`kameowFonts`, `web/fonts.js`): a terminal font in
 which a Chinese character is exactly as wide as two Latin characters, so it
@@ -69,7 +70,8 @@ any credential.
 **Login token** (`login.go`): kameow-term's own sign-in when Access
 verification is off: a random secret in `<config dir>/kameow-term/token`
 (mode 0600), presented once through `/login` and then carried in the
-`kameow_auth` cookie. `-no-auth` turns it off (loopback only).
+`kameow_auth` cookie. `-no-auth` turns it off (loopback only, not with allowed
+hosts, and not for requests that a proxy passed on).
 
 **Access verification**: checking the Cloudflare Access JWT on every request
 (`-access-team`, `-access-aud`).
