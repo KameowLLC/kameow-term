@@ -33,8 +33,9 @@ kameow-term -login-url
 ```
 
 It prints `http://127.0.0.1:7681/login?token=…`, plus an `https://` link for
-each `-allowed-host`. Open it on the device; the browser then keeps a cookie
-for 400 days. You can also paste the token into the form at `/login`. To sign
+each `-allowed-host`. On a [local network](deployment.md#on-a-local-network),
+replace `127.0.0.1` with the address of the machine that runs kameow-term. Open
+it on the device; the browser then keeps a cookie for 400 days. You can also paste the token into the form at `/login`. To sign
 every device out, delete the token file and restart kameow-term.
 
 The cookie holds the token itself, and browsers send it to every port on the

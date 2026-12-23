@@ -25,7 +25,9 @@ kameow-term 只聽 127.0.0.1，應該放在 Cloudflare Access 這類會驗證身
 ## 快速開始
 
 從 [Releases](https://github.com/KameowLLC/kameow-term/releases) 下載對應平台的壓縮檔
-（macOS 版沒有 Apple 簽章，用瀏覽器下載後若被擋下無法執行，請執行
+（可以用 [GitHub CLI](https://cli.github.com) 確認檔案是由這個 repo 編譯的：
+`gh attestation verify <檔案> --repo KameowLLC/kameow-term`。
+macOS 版沒有 Apple 簽章，用瀏覽器下載的話可能會被擋下，請在複製到別的位置之前先執行
 `xattr -d com.apple.quarantine kameow-term_*/kameow-term`；用 `curl -LO` 下載則不會被擋），
 或用 Go 1.23 以上安裝（目前還沒有 Homebrew tap）：
 

@@ -85,6 +85,8 @@
           return { status: 'conflict' };
         }
         if (!r.ok) return { status: 'error', error: await failure(r) };
+        // Not from the server but, for example, a proxy's sign-in page.
+        if (!tagOf(r)) return { status: 'error', error: 'unexpected response' };
         const n = ++asked; // a load asked for before now may have read the old rows
         // The server's own spelling of the buttons, so that the next load does
         // not make them look changed. The save counts even if this is lost.

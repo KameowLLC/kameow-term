@@ -282,6 +282,23 @@ test('a save counts even when its answer cannot be read', async () => {
   assert.equal((await store.commit(add(btn('c')))).status, 'saved', 'with the new tag');
 });
 
+// A proxy can answer with its own page, for example to sign in again.
+test('an answer that is not from the server does not count as a save', async () => {
+  const s = await loaded(['a']);
+  const get = s.srv.fetch;
+  let proxy = true;
+  const store = createButtonStore((url, opts) => (opts && proxy ? Promise.resolve({
+    ok: true, status: 200, headers: { get: () => null },
+    json: () => Promise.reject(new Error('not JSON')), text: () => Promise.resolve('<html>'),
+  }) : get(url, opts)));
+  await store.load();
+  assert.deepEqual(await store.commit(add(btn('b'))), { status: 'error', error: 'unexpected response' });
+  assert.deepEqual(shape(store.rows), [['a']]);
+  proxy = false;
+  assert.equal((await store.commit(add(btn('b')))).status, 'saved');
+  assert.equal(s.srv.puts[0].headers['If-Match'], '"v1"', 'still with the version it knows');
+});
+
 test('an edit applies only while its button is where it was', async () => {
   const elsewhere = [rowsOf(['b', 'a'], ['c']), rowsOf(['a', 'x'], ['c']), rowsOf(['a']), rowsOf(['a'], ['b'])];
   for (const rows of elsewhere) {

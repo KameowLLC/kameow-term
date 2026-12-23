@@ -71,8 +71,8 @@ kameow-term -addr 0.0.0.0:7681 -allow-remote -allow-ip 192.168.1.0/24,10.0.0.5
   `X-Forwarded-For` are set by the client and never let anyone in.
 - Behind a proxy on the same machine (such as cloudflared) every connection
   comes from the proxy, so `-allow-ip` cannot tell clients apart there; use
-  Access policies instead. On a loopback `-addr` kameow-term warns that the
-  list has no effect.
+  Access policies instead. On a loopback `-addr` a list without `127.0.0.1`
+  refuses every connection; kameow-term warns about it.
 - Without `-allow-ip`, any address that reaches the port may try to sign in.
 
 ## Running as a service

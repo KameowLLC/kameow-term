@@ -45,8 +45,9 @@ token. Whoever gets in has a shell as the user running it, so read
 ### Prebuilt binary
 
 Download `kameow-term_<version>_<os>_<arch>.tar.gz` from the
-[Releases](https://github.com/KameowLLC/kameow-term/releases) page, check it
-against `SHA256SUMS`, then:
+[Releases](https://github.com/KameowLLC/kameow-term/releases) page. To check that
+it was built by this repository, use the [GitHub CLI](https://cli.github.com):
+`gh attestation verify <file> --repo KameowLLC/kameow-term`. Then:
 
 ```sh
 tar -xzf kameow-term_*_linux_amd64.tar.gz
@@ -55,9 +56,10 @@ kameow-term
 ```
 
 The macOS binaries are not signed by Apple. If you downloaded the archive
-with a browser and macOS refuses to open kameow-term, remove the quarantine
-flag: `xattr -d com.apple.quarantine kameow-term_*/kameow-term`. Archives
-downloaded with `curl -LO` are not quarantined.
+with a browser, macOS may refuse to open kameow-term until you remove the
+quarantine flag. Do it before `sudo install`, which copies the flag too:
+`xattr -d com.apple.quarantine kameow-term_*/kameow-term`. Archives downloaded
+with `curl -LO` are not quarantined.
 
 On Debian, Ubuntu, Fedora or RHEL-like systems you can install the `.deb` or
 `.rpm` from the same page instead. It puts the binary in `/usr/bin` and the

@@ -69,6 +69,10 @@ All notable changes to this project are documented here. The format follows
   link from `-login-url` could sign a browser in.
 - Opening kameow-term from a link on another website no longer stops at the
   sign-in page when the browser is signed in.
+- A key button counts as saved only when kameow-term itself says so. An answer
+  from a proxy, such as its own sign-in page, was taken for a save.
+- The warning about `-allow-ip` on a loopback `-addr` says what happens: without
+  `127.0.0.1` in the list every connection is refused. It said "no effect".
 
 ### Security
 

@@ -101,8 +101,8 @@ func parseConfig(fileFlags []fileFlag, args []string, out io.Writer) (config, er
 			"(such as Cloudflare Tunnel and Access), or pass -allow-remote if you know what you are doing", cfg.addr)
 	}
 	if len(clients) > 0 && isLoopback(cfg.addr) {
-		cfg.warnings = append(cfg.warnings, "-allow-ip has no effect on a loopback -addr: every connection comes from this machine "+
-			"(behind a local proxy such as cloudflared, the proxy is the client)")
+		cfg.warnings = append(cfg.warnings, "-allow-ip cannot tell clients apart on a loopback -addr: every connection comes from this machine "+
+			"(behind a local proxy such as cloudflared, the proxy is the client), and is refused unless the list has 127.0.0.1")
 	}
 	if cfg.noAuth && (*accessTeam != "" || *accessAud != "") {
 		return config{}, errors.New("-no-auth cannot be combined with Access verification")
