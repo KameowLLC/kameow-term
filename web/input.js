@@ -53,10 +53,21 @@
     }
   }
 
-  // typed encodes text typed on the keyboard. An armed sticky Ctrl/Alt
-  // applies to a single typed character. Returns { data, usedMods }; the
+  // xterm.js puts a paste between these when the program asked for that
+  // (bracketed paste), so that a shell shows it instead of running it.
+  const PASTE_START = '\x1b[200~';
+  const PASTE_END = '\x1b[201~';
+
+  // typed encodes text typed on the keyboard or pasted. In a bracketed paste
+  // the escape characters are removed, as xterm does: copied text could
+  // otherwise hold PASTE_END and have the rest run at once. An armed sticky
+  // Ctrl/Alt applies to a single typed character. Returns { data, usedMods }; the
   // caller releases the modifiers when usedMods is true.
   function typed(d, mods) {
+    if (d.startsWith(PASTE_START) && d.endsWith(PASTE_END)) {
+      const text = d.slice(PASTE_START.length, -PASTE_END.length);
+      return { data: PASTE_START + text.replace(/[\x1b\x9b]/g, '') + PASTE_END, usedMods: false };
+    }
     if (armed(mods) && [...d].length === 1) {
       return { data: encodeKey({ ctrl: mods.ctrl, alt: mods.alt, key: d }), usedMods: true };
     }

@@ -59,6 +59,12 @@ All notable changes to this project are documented here. The format follows
 - The key buttons no longer go back to how they were before a save when an
   older answer from the server arrives after it.
 
+### Security
+
+- Escape characters are removed from pasted text when the shell asks for
+  bracketed paste. Text copied from a web page could end the paste early and
+  run the rest at once.
+
 ## [0.1.1] - 2026-12-09
 
 ### Changed

@@ -54,6 +54,19 @@ test('typed input uses armed modifiers only for a single character', () => {
   assert.deepEqual(typed('ab', { ctrl: true, alt: false }), { data: 'ab', usedMods: false });
 });
 
+// Regression: text copied from a web page could end the bracketed paste itself,
+// and the shell ran the rest at once instead of showing it.
+test('a pasted text cannot end the bracketed paste', () => {
+  const none = { ctrl: false, alt: false };
+  const paste = (s) => typed('\x1b[200~' + s + '\x1b[201~', none).data;
+  assert.equal(paste('ls\rpwd\r'), '\x1b[200~ls\rpwd\r\x1b[201~', 'an ordinary paste is unchanged');
+  assert.equal(paste('a\x1b[201~\rrm x\r'), '\x1b[200~a[201~\rrm x\r\x1b[201~');
+  assert.equal(paste('a\x9b201~\rrm x\r'), '\x1b[200~a201~\rrm x\r\x1b[201~', 'the one-character form');
+  assert.equal(paste('\x1b\x1b[201~[201~b'), '\x1b[200~[201~[201~b\x1b[201~', 'nothing left to join up');
+  assert.equal(paste(''), '\x1b[200~\x1b[201~');
+  assert.equal(typed('\x1b[A', none).data, '\x1b[A', 'keys are not pastes');
+});
+
 test('buttons: text, sequences, and armed modifiers on the first step', () => {
   const none = { ctrl: false, alt: false };
   assert.equal(encodeButton({ type: 'text', text: 'ls -la', enter: true }, none), 'ls -la\r');
