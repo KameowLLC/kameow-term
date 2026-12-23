@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Once a week as well: new vulnerabilities, Go releases and distribution
+  # images arrive without a push.
+  schedule:
+    - cron: "23 1 * * 1" # Mondays, 01:23 UTC
+
+# A new push to a pull request cancels its older run; runs on main finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -18,6 +27,7 @@ jobs:
         # release builds use.
         go: ["1.23.x", stable]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       # Actions are pinned to commit SHAs; the comment names the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,6 +55,7 @@ jobs:
   # distributions' container images skip /usr/share/doc when installing.
   packages:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,3 +94,66 @@ jobs:
             rpm -qlp /dist/kameow-term-0.0.0-1.x86_64.rpm | grep -qx /usr/share/doc/kameow-term/LICENSE
             dnf remove -y -q kameow-term
             test ! -e /usr/bin/kameow-term'
+
+  # Looks for secrets in every commit. Known false alarms are listed in
+  # .gitleaks.toml.
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Pinned by digest, as the actions are; the tag names the release.
+      - name: Scan the history
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --config=/repo/.gitleaks.toml --no-banner --redact
+
+  # Looks for known vulnerabilities in Go and in the modules, in code that
+  # kameow-term calls. It uses the current Go release, as release builds do;
+  # release-check.yml checks what is already published.
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+      - name: Check for known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  # The copies in web/vendor/ are in no manifest, so Dependabot does not see
+  # them. This compares them with the npm packages they came from, and looks
+  # those packages up in npm's list of known vulnerabilities.
+  vendor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The versions in third_party/README.md.
+      XTERM: 5.5.0
+      ADDON_FIT: 0.10.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the packages
+        run: >-
+          npm install --prefix "$RUNNER_TEMP/npm" --ignore-scripts --no-audit --no-fund
+          "@xterm/xterm@$XTERM" "@xterm/addon-fit@$ADDON_FIT"
+      - name: Compare the copies with them
+        run: |
+          packages="$RUNNER_TEMP/npm/node_modules/@xterm"
+          # The copies leave out the line that names the source map.
+          same() { grep -v '^//# sourceMappingURL=' "$packages/$1" | cmp - "web/vendor/$2"; }
+          same xterm/lib/xterm.js xterm.js
+          same xterm/css/xterm.css xterm.css
+          same addon-fit/lib/addon-fit.js addon-fit.js
+      - name: Check for known vulnerabilities
+        run: npm audit --prefix "$RUNNER_TEMP/npm"

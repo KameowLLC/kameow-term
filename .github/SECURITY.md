@@ -24,12 +24,3 @@ for anything that lets someone reach a shell without authorization.
   can watch the network sees the login token and the terminal. Do it only on
   a network you trust, and limit who may connect with `-allow-ip`.
 - Run it as an unprivileged user; kameow-term refuses to start as root.
-
-## Known scanner findings
-
-- **GO-2026-6278** (`github.com/gorilla/websocket` v1.5.3, weak random
-  WebSocket mask keys): govulncheck reports it, but it does not affect
-  kameow-term. Only WebSocket clients generate mask keys, and kameow-term
-  uses the library only as a server; the clients are browsers. The fix exists
-  only as an untagged commit, so kameow-term will move to the next tagged
-  release.
