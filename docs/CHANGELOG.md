@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Fixes security problems in 0.1.0 and 0.1.1; please upgrade. Afterwards restart
+running instances, which upgrading a package does not do, and reload open pages.
+
 ### Added
 
 - Every key above the keyboard can be changed, moved or removed, including
@@ -95,6 +100,8 @@ All notable changes to this project are documented here. The format follows
   were turned off. Large requests could use up the memory without a sign-in.
 - The copy view shows a � for hidden characters that change the direction of
   text. They could make a command look different from what is copied.
+- The release binaries are built with Go 1.27.5, whose standard library fixes
+  vulnerabilities known in Go 1.27.4, which 0.1.1 was built with.
 
 ## [0.1.1] - 2026-12-09
 
@@ -156,6 +163,7 @@ First release.
 - Release archives come with `SHA256SUMS` and signed build provenance.
 - Go 1.23 or newer is required to build from source.
 
-[Unreleased]: https://github.com/KameowLLC/kameow-term/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/KameowLLC/kameow-term/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/KameowLLC/kameow-term/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/KameowLLC/kameow-term/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/KameowLLC/kameow-term/releases/tag/v0.1.0
