@@ -62,7 +62,9 @@ release, once a week.
 Dependabot opens one pull request a month for the Go modules and one for the
 actions. A new version of a module or of xterm.js also goes into
 `third_party/README.md`, and that of xterm.js into `ci.yml`. Raise the versions
-of gitleaks, govulncheck and nfpm by hand: Dependabot does not see them.
+of gitleaks, govulncheck, nfpm and goja by hand: Dependabot does not see the
+first three, and goja has no tagged releases. Newer goja versions can need a
+newer Go than `go.mod` allows; do not take those.
 
 ## Rules
 
