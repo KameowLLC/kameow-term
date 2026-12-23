@@ -59,6 +59,11 @@ alarms are listed in `.gitleaks.toml`), looks for known vulnerabilities
 from. `release-check.yml` looks for known vulnerabilities in the newest
 release, once a week.
 
+Dependabot opens one pull request a month for the Go modules and one for the
+actions. A new version of a module or of xterm.js also goes into
+`third_party/README.md`, and that of xterm.js into `ci.yml`. Raise the versions
+of gitleaks, govulncheck and nfpm by hand: Dependabot does not see them.
+
 ## Rules
 
 - Keep these protections intact, and add a test whenever you touch them:
