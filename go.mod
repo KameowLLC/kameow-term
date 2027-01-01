@@ -5,7 +5,7 @@ module github.com/KameowLLC/kameow-term
 go 1.24.0
 
 require (
-	github.com/creack/pty v1.1.24
+	github.com/creack/pty v1.1.25
 	github.com/dop251/goja v0.0.0-20260603125802-cfe4039cb6d7
 	github.com/gorilla/websocket v1.5.3
 )
